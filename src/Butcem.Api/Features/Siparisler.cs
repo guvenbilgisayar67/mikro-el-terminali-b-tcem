@@ -342,6 +342,7 @@ public static class Siparisler
                 ORDER BY h.sth_tarih DESC, h.sth_create_date DESC
             ) fiy
             WHERE ISNULL(st.sto_pasif_fl, 0) = 0 AND ISNULL(st.sto_siparis_dursun, 0) = 0
+            OPTION (RECOMPILE) -- tek ürün sorgusunda (@tekKod) stok koduna göre index kullanılsın; ortak plan tüm tabloyu tarıyordu
             """, new
         {
             depo,

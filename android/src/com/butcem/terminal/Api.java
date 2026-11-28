@@ -23,7 +23,7 @@ public final class Api {
         void hata(int durum, String mesaj);
     }
 
-    private static final ExecutorService ARKA = Executors.newFixedThreadPool(2);
+    private static final ExecutorService ARKA = Executors.newFixedThreadPool(6);
     private static final Handler ANA = new Handler(Looper.getMainLooper());
 
     private final SharedPreferences ayar;
