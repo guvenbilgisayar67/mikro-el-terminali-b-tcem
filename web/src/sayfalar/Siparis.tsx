@@ -6,13 +6,15 @@ type Oneri = {
   kod: string; ad: string; birim: string; barkod: string; kaynakTur: "tedarikci" | "depo"; kaynakKod: string; kaynakAd: string;
   satis: number; gunluk: number; stok: number; acik: number; miktar: number; birimFiyat: number; sonGiris: string | null;
   sonCikis: string | null; sonCikisTur: "satis" | "sevk" | null; sonIade: string | null; sonIadeTur: "satis_iade" | "alis_iade" | null; sonIadeMiktar: number | null;
+  sonGirisMiktar?: number | null; sonGiristenCikan?: number | null;
 };
 
 /** Ürün satırının alt bilgisi: son giriş, son çıkış (iadeler hariç) ve varsa son iade. */
-export function hareketOzeti(s: Pick<Oneri, "sonGiris" | "sonCikis" | "sonCikisTur" | "sonIade" | "sonIadeTur" | "sonIadeMiktar">) {
+export function hareketOzeti(s: Pick<Oneri, "sonGiris" | "sonCikis" | "sonCikisTur" | "sonIade" | "sonIadeTur" | "sonIadeMiktar" | "sonGirisMiktar" | "sonGiristenCikan">) {
   const p: string[] = [];
-  p.push(`son giriş ${s.sonGiris ? tarih(s.sonGiris) : "yok"}`);
+  p.push(`son giriş ${s.sonGiris ? `${tarih(s.sonGiris)}${s.sonGirisMiktar != null ? ` (${miktar(s.sonGirisMiktar)})` : ""}` : "yok"}`);
   p.push(`son çıkış ${s.sonCikis ? `${tarih(s.sonCikis)}${s.sonCikisTur === "sevk" ? " (sevk)" : ""}` : "yok"}`);
+  if (s.sonGiristenCikan != null) p.push(`son girişten beri ${miktar(s.sonGiristenCikan)} çıktı`);
   if (s.sonIade) p.push(`son iade ${tarih(s.sonIade)} (${s.sonIadeTur === "alis_iade" ? "tedarikçiye" : "müşteriden"}${s.sonIadeMiktar != null ? `, ${miktar(s.sonIadeMiktar)}` : ""})`);
   return p.join(" · ");
 }

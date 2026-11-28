@@ -136,6 +136,15 @@ yoksa cihazda bekler), Mikro'ya aktarılmaz ve veritabanına yazılmaz: sunucuda
 klasör / disk için `appsettings.json` içinde `"Fotograflar": { "Klasor": "D:\\ButcemFotograflari" }` yazın. Panelde
 **Evrak fotoğrafları** sayfasından tür, tarih ve evrak sıra no ile bakılır. Bu klasörü yedeklemeye ekleyin.
 
+v0.12 (el terminali 0.9.0, SQL yok): **sipariş ürün ekranı ve Beklet**. Planlı / plansız siparişte ürün okutulunca
+tam ekran açılır; bilgiler renkli kutulardadır: **depo stokları** (mavi: bu mağaza, merkez depo, diğer mağazalar),
+**öneri** (yeşil), **son giriş** (mor: tarih, alış / sevk, miktar, kimden), **son çıkış** (turuncu: satış ya da başka
+depoya sevk; altında *son girişten beri kaç adet çıktığı*, iadeler hariç), **son iade** (kırmızı; son giriş / çıkış
+tarihini etkilemez). Miktar en altta yazılır. Merkez depo `appsettings.json` içinde `"Siparis": { "MerkezDepo": 3 }`
+ile belirtilir (A.DEPO = 3). **⏸ Beklet** yarım siparişi cihazda saklar; başka işe geçip sonra ekrandaki
+"Bekletilen siparişler"e dokunarak kaldığınız yerden devam edersiniz. Sipariş ekranından çıkarken de "Beklet ve çık"
+seçilebilir. Panelde sipariş satırlarında son girişin miktarı ve son girişten beri çıkan da görünür.
+
 Sevk maliyeti ürünün son alış fiyatıdır (iskontolar düşülmüş). Mikro bazı sevklerde farklı bir maliyet
 önerebiliyor; bu yalnız maliyet raporunu etkiler, stok miktarını ve cariyi etkilemez.
 

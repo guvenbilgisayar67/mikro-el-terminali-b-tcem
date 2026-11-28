@@ -25,7 +25,14 @@ public static class Siparisler
     public sealed record Oneri(string Kod, string Ad, string Birim, string Barkod, string KaynakTur, string KaynakKod, string KaynakAd,
                                decimal Satis, decimal Gunluk, decimal Stok, decimal Acik, decimal Miktar, decimal BirimFiyat, DateTime? SonGiris,
                                DateTime? SonCikis = null, string? SonCikisTur = null,
-                               DateTime? SonIade = null, string? SonIadeTur = null, decimal? SonIadeMiktar = null);
+                               DateTime? SonIade = null, string? SonIadeTur = null, decimal? SonIadeMiktar = null,
+                               decimal? SonGirisMiktar = null, decimal? SonGiristenCikan = null)
+    {
+        /// <summary>Terminalde tek ürün okutulunca: tüm depoların (mağazalar + merkez depo) stoğu.</summary>
+        public List<DepoStok>? Depolar { get; init; }
+    }
+
+    public sealed record DepoStok(int Depo, string Ad, decimal Stok, bool Merkez, bool Kendi);
 
     public sealed record SatirIstek(string Urun, decimal Miktar, decimal? BirimFiyat);
     public sealed record Istek(int Depo, string KaynakTur, string KaynakKod, DateTime? Tarih, DateTime? TeslimTarihi,
@@ -216,7 +223,8 @@ public static class Siparisler
 
     private sealed record HamSatir(string Kod, string Ad, string Birim, string Barkod, string? GirisTur, string? GirisKaynak,
                                    DateTime? SonGiris, string SaticiCari, decimal Satis, decimal Stok, decimal Acik, decimal SonAlis,
-                                   DateTime? SonCikis, string? CikisTur, DateTime? SonIade, string? IadeTur, decimal? IadeMiktar);
+                                   DateTime? SonCikis, string? CikisTur, DateTime? SonIade, string? IadeTur, decimal? IadeMiktar,
+                                   decimal? GirisMiktar, decimal? Cikan);
 
     public static List<Oneri> Hesapla(IDbConnection conn, int depo, int gecmis, int gun, string? tekKod)
     {
@@ -238,8 +246,8 @@ public static class Siparisler
                 SELECT @tekKod, ISNULL((SELECT miktar FROM sat), 0) WHERE @tekKod IS NOT NULL
             ),
             giris AS (
-                SELECT x.kod, x.tur, x.kaynak, x.tarih FROM (
-                    SELECT h.sth_stok_kod AS kod,
+                SELECT x.kod, x.tur, x.kaynak, x.tarih, x.miktar FROM (
+                    SELECT h.sth_stok_kod AS kod, h.sth_miktar AS miktar,
                            CASE WHEN h.sth_tip = 0 THEN 'tedarikci' ELSE 'depo' END AS tur,
                            CASE WHEN h.sth_tip = 0 THEN h.sth_cari_kodu ELSE CAST(h.sth_cikis_depo_no AS nvarchar(25)) END AS kaynak,
                            h.sth_tarih AS tarih,
@@ -263,6 +271,17 @@ public static class Siparisler
                       AND ((h.sth_tip = 1 AND h.sth_evraktip IN (1, 4))
                         OR (h.sth_tip = 2 AND h.sth_cins = 6 AND h.sth_giris_depo_no <> @depo))
                 ) x WHERE x.r = 1
+            ),
+            -- Son girişten bu yana çıkan: aynı çıkış tanımı (satış + başka depoya sevk, iadeler hariç), son giriş gününden itibaren.
+            cikan AS (
+                SELECT h.sth_stok_kod AS kod, SUM(h.sth_miktar) AS miktar
+                FROM STOK_HAREKETLERI h WITH (NOLOCK)
+                JOIN giris g ON g.kod = h.sth_stok_kod
+                WHERE h.sth_tarih >= g.tarih AND h.sth_cikis_depo_no = @depo AND h.sth_normal_iade = 0 AND h.sth_miktar > 0
+                  AND ISNULL(h.sth_iptal, 0) = 0
+                  AND ((h.sth_tip = 1 AND h.sth_evraktip IN (1, 4))
+                    OR (h.sth_tip = 2 AND h.sth_cins = 6 AND h.sth_giris_depo_no <> @depo))
+                GROUP BY h.sth_stok_kod
             ),
             -- Son iade: müşteriden gelen (satış iadesi, depoya giriş) ya da tedarikçiye dönen (alış iadesi, depodan çıkış).
             iade AS (
@@ -303,7 +322,9 @@ public static class Siparisler
                    CAST(ISNULL(s.miktar, 0) AS decimal(18,3)) AS Stok,
                    CAST(ISNULL(a.miktar, 0) AS decimal(18,3)) AS Acik,
                    CAST(ISNULL(fiy.f, 0) AS decimal(18,4)) AS SonAlis,
-                   c.tarih AS SonCikis, c.tur AS CikisTur, i.tarih AS SonIade, i.tur AS IadeTur, CAST(i.miktar AS decimal(18,3)) AS IadeMiktar
+                   c.tarih AS SonCikis, c.tur AS CikisTur, i.tarih AS SonIade, i.tur AS IadeTur, CAST(i.miktar AS decimal(18,3)) AS IadeMiktar,
+                   CAST(g.miktar AS decimal(18,3)) AS GirisMiktar,
+                   CAST(CASE WHEN g.kod IS NULL THEN NULL ELSE ISNULL(ck.miktar, 0) END AS decimal(18,3)) AS Cikan
             FROM urun u
             JOIN STOKLAR st WITH (NOLOCK) ON st.sto_kod = u.kod
             LEFT JOIN giris g ON g.kod = u.kod
@@ -311,6 +332,7 @@ public static class Siparisler
             LEFT JOIN acik a ON a.kod = u.kod
             LEFT JOIN cikis c ON c.kod = u.kod
             LEFT JOIN iade i ON i.kod = u.kod
+            LEFT JOIN cikan ck ON ck.kod = u.kod
             OUTER APPLY (
                 SELECT TOP 1 (h.sth_tutar - h.sth_iskonto1 - h.sth_iskonto2 - h.sth_iskonto3
                               - h.sth_iskonto4 - h.sth_iskonto5 - h.sth_iskonto6) / h.sth_miktar AS f
@@ -344,7 +366,7 @@ public static class Siparisler
             var gunluk = h.Satis / gecmis;
             return new Oneri(h.Kod, h.Ad, h.Birim, h.Barkod, tur, kaynak, ad, h.Satis, Math.Round(gunluk, 3), h.Stok, h.Acik,
                              OnerilenMiktar(gunluk, gun, h.Stok, h.Acik), Math.Round(h.SonAlis, 4), h.SonGiris,
-                             h.SonCikis, h.CikisTur, h.SonIade, h.IadeTur, h.IadeMiktar);
+                             h.SonCikis, h.CikisTur, h.SonIade, h.IadeTur, h.IadeMiktar, h.GirisMiktar, h.Cikan);
         })
         .OrderBy(o => o.KaynakTur).ThenBy(o => o.KaynakAd).ThenBy(o => o.Ad)
         .ToList();
@@ -505,6 +527,22 @@ public static class Siparisler
         var stok = MikroEvrak.Stok(conn, tx, s.Urun);
         if (!gorulen.Add(stok.Kod)) throw new IslemHatasi($"{stok.Ad} siparişte iki kez var.");
         return stok;
+    }
+
+    /// <summary>Ürünün tüm depolardaki stoğu. Merkez depo: Siparis:MerkezDepo ayarı (yoksa 3).</summary>
+    public static List<DepoStok> DepoStoklari(IDbConnection conn, IConfiguration config, string kod, int kendi)
+    {
+        var merkez = config.GetValue("Siparis:MerkezDepo", 3);
+        var stoklar = conn.Query<(int Depo, decimal Stok)>("""
+            SELECT o.sho_Depo, CAST(SUM(o.sho_GirisNormal + o.sho_GirisIade - o.sho_CikisNormal - o.sho_CikisIade) AS decimal(18,3))
+            FROM STOK_HAREKETLERI_OZET o WITH (NOLOCK)
+            WHERE o.sho_StokKodu = @kod AND o.sho_HareketCins NOT IN (9, 15)
+            GROUP BY o.sho_Depo
+            """, new { kod }).ToDictionary(x => x.Depo, x => x.Stok);
+        return conn.Query<(int No, string Ad)>("SELECT dep_no, dep_adi FROM DEPOLAR WITH (NOLOCK) ORDER BY dep_no")
+            .Select(d => new DepoStok(d.No, (d.Ad ?? "").Trim(), stoklar.GetValueOrDefault(d.No), d.No == merkez, d.No == kendi))
+            .OrderByDescending(d => d.Kendi).ThenByDescending(d => d.Merkez).ThenBy(d => d.Depo)
+            .ToList();
     }
 
     public static List<UrunBilgisi> UrunBilgileri(IDbConnection conn, IConfiguration config, int depo, List<string> kodlar)

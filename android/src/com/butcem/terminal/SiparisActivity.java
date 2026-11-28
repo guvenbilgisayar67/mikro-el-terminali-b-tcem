@@ -53,12 +53,18 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
     private final Map<String, Kalem> kalemler = new LinkedHashMap<String, Kalem>();
     private String kaynakTur = "tedarikci", kaynakKod, kaynakAd;   // plansız
     private boolean gonderiliyor, depoHazir;
+    private Spinner kime;
+    private Button bekletDugmesi;
+    private TextView bekleyenYazi;
+    private int bekleyenKaynakDepo = -1;   // bekletilen siparişten dönülürken seçilecek kaynak depo
+    private static final String BEKLEYEN = "siparisBekleyen";
 
     private static final class Kalem {
         final String kod, ad, birim;
         String kaynakTur = "", kaynakKod = "", kaynakAd = "";
         double miktar, oneri = -1, stok = Double.NaN;
         String hareket;   // son giriş / son çıkış / son iade özeti; merkezden gelmediyse null
+        JSONObject detay; // merkezden gelen ürün bilgisi (ürün ekranı için); yoksa null
         Kalem(String kod, String ad, String birim) { this.kod = kod; this.ad = ad; this.birim = birim; }
     }
 
@@ -106,6 +112,13 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
             @Override public void onClick(View v) { Kuyruk.goster(SiparisActivity.this); }
         });
         l.addView(durum);
+        bekleyenYazi = Ui.yazi(this, "", 15, true);
+        bekleyenYazi.setTextColor(0xFFB45309);
+        bekleyenYazi.setPadding(0, Ui.dp(this, 6), 0, Ui.dp(this, 6));
+        bekleyenYazi.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { bekleyenleriGoster(); }
+        });
+        l.addView(bekleyenYazi);
 
         LinearLayout baslik = Ui.dikey(this);
         baslik.setBackground(Ui.kart(this));
@@ -116,7 +129,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         baslik.addView(depoSecim);
         if (!planli) {
             baslik.addView(Ui.yazi(this, "Kime", 13, false), Ui.genis(this, 6));
-            final Spinner kime = new Spinner(this);
+            kime = new Spinner(this);
             kime.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, new String[]{"Tedarikçiye", "Depoya (depolar arası)"}));
             baslik.addView(kime);
             kimeYazi = Ui.yazi(this, "Tedarikçi seçmek için dokunun", 16, true);
@@ -186,11 +199,20 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         not.setSingleLine(true);
         l.addView(not, Ui.genis(this, 8));
 
+        LinearLayout dugmeler = Ui.yatay(this);
+        bekletDugmesi = Ui.dugme(this, "⏸ Beklet", false);
+        bekletDugmesi.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (beklet()) bilgi("Sipariş bekletildi. Devam etmek için üstteki \"Bekletilen siparişler\"e dokunun.");
+            }
+        });
+        dugmeler.addView(bekletDugmesi, Ui.agirlik(this, 1, 0));
         gonderDugmesi = Ui.dugme(this, "Onaya gönder", true);
         gonderDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onayla(); }
         });
-        l.addView(gonderDugmesi, Ui.genis(this, 10));
+        dugmeler.addView(gonderDugmesi, Ui.agirlik(this, 2, 8));
+        l.addView(dugmeler, Ui.genis(this, 10));
         TextView aciklama = Ui.yazi(this, "Sipariş patron onayından sonra Mikro'ya aktarılır. Durumunu Siparişler → Verilen siparişler'den izleyin.", 12, false);
         aciklama.setTextColor(Ui.SOLUK);
         l.addView(aciklama, Ui.genis(this, 8));
@@ -200,6 +222,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         setContentView(sv);
         depolariYukle();
         listeyiGoster();
+        bekleyenSayisiniGoster();
     }
 
     @Override protected void onResume() {
@@ -257,8 +280,11 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
             }
             depoSecim.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, depoAdlari));
             if (kendi >= 0) { depoSecim.setSelection(kendi); depoSecim.setEnabled(false); }
-            if (kaynakDepoSecim != null)
+            if (kaynakDepoSecim != null) {
                 kaynakDepoSecim.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, depoAdlari));
+                if (bekleyenKaynakDepo >= 0 && depoNolari.contains(bekleyenKaynakDepo))
+                    kaynakDepoSecim.setSelection(depoNolari.indexOf(bekleyenKaynakDepo));
+            }
             depoHazir = true;
             dugmeyiAyarla();
         } catch (Exception e) { hataGoster("Depolar okunamadı: " + e.getMessage()); }
@@ -323,12 +349,14 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         k.oneri = o.optDouble("miktar", 0);
         k.stok = o.optDouble("stok", Double.NaN);
         k.hareket = hareketOzeti(o);
+        k.detay = o;
         return k;
     }
 
     private void okut(final String kod) {
         if (kod.length() == 0) return;
         MiktarPenceresi.acikIseOnayla();
+        SiparisUrunEkrani.acikIseOnayla();
         barkod.setText("");
         // Stok, son giriş / çıkış ve iade merkezden gelir; bağlantı yoksa ürün cihazdaki listeden alınır (plansız).
         final Yerel.Urun y = planli ? null : yerel.urunBul(kod);
@@ -352,11 +380,12 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         Kalem x = kalemler.get(gelen.kod);
         final boolean yeni = x == null;
         if (yeni) { x = gelen; x.miktar = 0; kalemler.put(x.kod, x); }
+        else if (gelen.detay != null) {   // merkezden gelen güncel bilgi
+            x.detay = gelen.detay; x.hareket = gelen.hareket; x.stok = gelen.stok;
+            if (x.oneri < 0 || !planli) x.oneri = gelen.oneri;
+        }
         final Kalem k = x;
-        String ek = (!Double.isNaN(k.stok) ? "eldeki stok " + Ui.miktar(k.stok) + " " + k.birim : "")
-                + (k.oneri >= 0 ? (Double.isNaN(k.stok) ? "" : " · ") + "öneri " + Ui.miktar(k.oneri) : "")
-                + (k.hareket != null ? "\n" + k.hareket : "");
-        MiktarPenceresi.sor(this, k.ad, k.birim, k.miktar, ek.length() > 0 ? ek : null, new MiktarPenceresi.Sonuc() {
+        SiparisUrunEkrani.goster(this, k.ad, k.kod, k.birim, k.miktar, k.detay, new MiktarPenceresi.Sonuc() {
             @Override public void ekle(double m) {
                 k.miktar += m;
                 bilgi("+" + Ui.miktar(m) + " " + k.birim + " · " + k.ad + " (toplam " + Ui.miktar(k.miktar) + ")");
@@ -443,6 +472,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
     }
 
     private void dugmeyiAyarla() {
+        if (bekletDugmesi != null) bekletDugmesi.setEnabled(!gonderiliyor && !kalemler.isEmpty());
         if (gonderDugmesi != null) gonderDugmesi.setEnabled(!gonderiliyor && depoHazir && gidecekSayisi() > 0 && kaynakTamam());
     }
 
@@ -512,11 +542,147 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
 
     private void cik() {
         if (kalemler.isEmpty()) { finish(); return; }
-        new AlertDialog.Builder(this).setTitle("Çıkılsın mı?").setMessage("Gönderilmemiş " + kalemler.size() + " ürün silinecek.")
-                .setPositiveButton("Çık", new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(this).setTitle("Çıkılsın mı?")
+                .setMessage("Gönderilmemiş " + kalemler.size() + " ürün var. Bekletirseniz sonra kaldığınız yerden devam edersiniz.")
+                .setPositiveButton("Beklet ve çık", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) { if (beklet()) finish(); }
+                })
+                .setNeutralButton("Sil ve çık", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) { finish(); }
                 })
                 .setNegativeButton("Vazgeç", null).show();
+    }
+
+    // --- Beklet: yarım sipariş cihazda saklanır, başka işe geçilip sonra devam edilir ---
+
+    private JSONArray bekleyenler() {
+        try { return new JSONArray(getSharedPreferences("butcem", MODE_PRIVATE).getString(BEKLEYEN, "[]")); }
+        catch (Exception e) { return new JSONArray(); }
+    }
+
+    private void bekleyenleriKaydet(JSONArray a) {
+        getSharedPreferences("butcem", MODE_PRIVATE).edit().putString(BEKLEYEN, a.toString()).apply();
+    }
+
+    /** Bu ekranın türündeki (planlı / plansız) bekletilen siparişlerin listedeki sıraları. */
+    private List<Integer> buTurdekiler(JSONArray a) {
+        List<Integer> r = new ArrayList<Integer>();
+        String tur = planli ? PLANLI : PLANSIZ;
+        for (int i = 0; i < a.length(); i++) if (tur.equals(a.optJSONObject(i).optString("tur"))) r.add(i);
+        return r;
+    }
+
+    private void bekleyenSayisiniGoster() {
+        int n = buTurdekiler(bekleyenler()).size();
+        bekleyenYazi.setText(n == 0 ? "" : "⏸ Bekletilen siparişler (" + n + ") · devam etmek için dokunun");
+        bekleyenYazi.setVisibility(n == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean beklet() {
+        if (kalemler.isEmpty()) return true;
+        try {
+            JSONArray ks = new JSONArray();
+            for (Kalem k : kalemler.values()) {
+                JSONObject j = new JSONObject().put("kod", k.kod).put("ad", k.ad).put("birim", k.birim)
+                        .put("kaynakTur", k.kaynakTur).put("kaynakKod", k.kaynakKod).put("kaynakAd", k.kaynakAd)
+                        .put("miktar", k.miktar).put("oneri", k.oneri);
+                if (!Double.isNaN(k.stok)) j.put("stok", k.stok);
+                if (k.hareket != null) j.put("hareket", k.hareket);
+                if (k.detay != null) j.put("detay", k.detay);
+                ks.put(j);
+            }
+            JSONObject b = new JSONObject().put("tur", planli ? PLANLI : PLANSIZ).put("zaman", System.currentTimeMillis())
+                    .put("depo", depo()).put("not", not.getText().toString()).put("kalemler", ks);
+            if (!planli) {
+                b.put("kaynakTur", kaynakTur);
+                if (kaynakKod != null) b.put("kaynakKod", kaynakKod).put("kaynakAd", kaynakAd);
+                if (!depoNolari.isEmpty()) b.put("kaynakDepo", depoNolari.get(kaynakDepoSecim.getSelectedItemPosition()));
+            }
+            JSONArray a = bekleyenler();
+            a.put(b);
+            bekleyenleriKaydet(a);
+            temizle();
+            bekleyenSayisiniGoster();
+            return true;
+        } catch (Exception e) {
+            hataGoster("Bekletilemedi: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private void bekleyenleriGoster() {
+        final JSONArray a = bekleyenler();
+        final List<Integer> sira = buTurdekiler(a);
+        if (sira.isEmpty()) { bekleyenSayisiniGoster(); return; }
+        String[] adlar = new String[sira.size()];
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("dd.MM HH:mm", new java.util.Locale("tr", "TR"));
+        for (int i = 0; i < sira.size(); i++) {
+            JSONObject b = a.optJSONObject(sira.get(i));
+            JSONArray ks = b.optJSONArray("kalemler");
+            String kime = planli ? "öneri listesi" : "depo".equals(b.optString("kaynakTur")) ? "depoya" : b.optString("kaynakAd", "tedarikçi seçilmedi");
+            adlar[i] = f.format(new java.util.Date(b.optLong("zaman"))) + " · " + (ks == null ? 0 : ks.length()) + " ürün · " + kime;
+        }
+        new AlertDialog.Builder(this).setTitle("Bekletilen siparişler")
+                .setItems(adlar, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, final int w) {
+                        new AlertDialog.Builder(SiparisActivity.this).setTitle("Bekletilen sipariş")
+                                .setPositiveButton("Devam et", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface x, int y) { devamEt(sira.get(w)); }
+                                })
+                                .setNeutralButton("Sil", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface x, int y) {
+                                        JSONArray b = bekleyenler();
+                                        b.remove(sira.get(w));
+                                        bekleyenleriKaydet(b);
+                                        bekleyenSayisiniGoster();
+                                    }
+                                })
+                                .setNegativeButton("Vazgeç", null).show();
+                    }
+                })
+                .setNegativeButton("Kapat", null).show();
+    }
+
+    /** Bekletilen siparişi ekrana alır; ekranda yarım sipariş varsa o da bekletilir. */
+    private void devamEt(int i) {
+        JSONArray a = bekleyenler();
+        JSONObject b = a.optJSONObject(i);
+        if (b == null) return;
+        a.remove(i);
+        bekleyenleriKaydet(a);
+        boolean oncekiBekletildi = !kalemler.isEmpty();
+        if (oncekiBekletildi && !beklet()) return;
+        kalemler.clear();
+        JSONArray ks = b.optJSONArray("kalemler");
+        for (int j = 0; ks != null && j < ks.length(); j++) {
+            JSONObject o = ks.optJSONObject(j);
+            Kalem k = new Kalem(o.optString("kod"), o.optString("ad"), o.optString("birim"));
+            k.kaynakTur = o.optString("kaynakTur");
+            k.kaynakKod = o.optString("kaynakKod");
+            k.kaynakAd = o.optString("kaynakAd");
+            k.miktar = o.optDouble("miktar", 0);
+            k.oneri = o.optDouble("oneri", -1);
+            k.stok = o.has("stok") ? o.optDouble("stok") : Double.NaN;
+            k.hareket = o.has("hareket") ? o.optString("hareket") : null;
+            k.detay = o.optJSONObject("detay");
+            kalemler.put(k.kod, k);
+        }
+        not.setText(b.optString("not"));
+        if (!planli) {
+            boolean depoya = "depo".equals(b.optString("kaynakTur"));
+            kaynakTur = depoya ? "depo" : "tedarikci";
+            kaynakKod = b.has("kaynakKod") ? b.optString("kaynakKod") : null;
+            kaynakAd = b.has("kaynakAd") ? b.optString("kaynakAd") : null;
+            if (kaynakKod != null) { kimeYazi.setText(kaynakAd + "\n" + kaynakKod); kimeYazi.setTextColor(0xFF1F2933); }
+            else { kimeYazi.setText("Tedarikçi seçmek için dokunun"); kimeYazi.setTextColor(Ui.VURGU); }
+            kime.setSelection(depoya ? 1 : 0);
+            bekleyenKaynakDepo = b.optInt("kaynakDepo", -1);
+            if (bekleyenKaynakDepo >= 0 && depoNolari.contains(bekleyenKaynakDepo))
+                kaynakDepoSecim.setSelection(depoNolari.indexOf(bekleyenKaynakDepo));
+        }
+        listeyiGoster();
+        bekleyenSayisiniGoster();
+        bilgi("Bekletilen sipariş açıldı (" + kalemler.size() + " ürün)." + (oncekiBekletildi ? " Ekrandaki önceki sipariş bekletildi." : ""));
     }
 
     @Override public void onBackPressed() { cik(); }

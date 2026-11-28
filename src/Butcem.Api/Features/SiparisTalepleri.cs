@@ -52,12 +52,14 @@ public static class SiparisTalepleri
         });
 
         // Okutulan ürün: önerinin aynısı (kaynak, stok, satış), satışı olmasa da döner.
-        g.MapGet("/urun", (string k, int depo, ClaimsPrincipal user, Db db) =>
+        // Ayrıca tüm depoların stoğu (kendi mağazası, merkez depo, diğer mağazalar) terminal ürün ekranı için.
+        g.MapGet("/urun", (string k, int depo, ClaimsPrincipal user, Db db, IConfiguration config) =>
         {
             user.DepoYetkisi(depo);
             using var conn = db.Mikro();
             var stok = MikroEvrak.Stok(conn, null, k.Trim());
-            return Results.Ok(Siparisler.Hesapla(conn, depo, Siparisler.Gecmis(null), Siparisler.Gun(null), stok.Kod).Single());
+            var o = Siparisler.Hesapla(conn, depo, Siparisler.Gecmis(null), Siparisler.Gun(null), stok.Kod).Single();
+            return Results.Ok(o with { Depolar = Siparisler.DepoStoklari(conn, config, stok.Kod, depo) });
         });
 
         g.MapPost("/", (Istek istek, HttpRequest req, ClaimsPrincipal user, Db db, IslemLogu log) =>
