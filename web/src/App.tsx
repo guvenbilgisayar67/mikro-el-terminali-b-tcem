@@ -20,9 +20,10 @@ import Sayim from "./sayfalar/Sayim";
 import Sevk from "./sayfalar/Sevk";
 import Siparis from "./sayfalar/Siparis";
 import SiparisOnay from "./sayfalar/SiparisOnay";
+import OdemeOnay from "./sayfalar/OdemeOnay";
 import Yonetim from "./sayfalar/Yonetim";
 
-type Sayfa = "hizli" | "ciro" | "satis" | "karlilik" | "cari" | "personel" | "cek" | "cekislem" | "fatura" | "kasa" | "sevk" | "foto" | "siparis" | "siparisonay" | "sayim" | "fiyat" | "etiket" | "etikettasarim" | "yonetim";
+type Sayfa = "hizli" | "ciro" | "satis" | "karlilik" | "cari" | "personel" | "cek" | "cekislem" | "fatura" | "kasa" | "sevk" | "foto" | "siparis" | "siparisonay" | "odemeonay" | "sayim" | "fiyat" | "etiket" | "etikettasarim" | "yonetim";
 // Her sayfa, listelenen yetkilerden birine sahip kullanıcıya görünür (admin hepsini görür). Menüde gruba göre sıralanır.
 const SAYFALAR: { id: Sayfa; ad: string; yetki: string[]; grup: string; ikon: IkonAdi }[] = [
   { id: "ciro", ad: "Günün cirosu", yetki: ["ciro"], grup: "Raporlar", ikon: "ciro" },
@@ -39,6 +40,7 @@ const SAYFALAR: { id: Sayfa; ad: string; yetki: string[]; grup: string; ikon: Ik
   { id: "foto", ad: "Evrak fotoğrafları", yetki: ["alis_fatura", "satis_fatura", "sevk"], grup: "Evrak", ikon: "fatura" },
   { id: "siparis", ad: "Sipariş", yetki: ["siparis"], grup: "Evrak", ikon: "siparis" },
   { id: "siparisonay", ad: "Sipariş onayı", yetki: ["siparis_onay", "siparis_talep"], grup: "Evrak", ikon: "siparis" },
+  { id: "odemeonay", ad: "Ödeme onayı", yetki: ["odeme_onay", "odeme_talep"], grup: "Evrak", ikon: "nakit" },
   { id: "sayim", ad: "Sayım", yetki: ["sayim", "sayim_onay"], grup: "Evrak", ikon: "sayim" },
   { id: "fiyat", ad: "Fiyat değişikliği", yetki: ["fiyat_degisikligi"], grup: "Stok ve etiket", ikon: "fiyat" },
   { id: "etiket", ad: "Etiket bas", yetki: ["etiket"], grup: "Stok ve etiket", ikon: "etiket" },
@@ -118,6 +120,7 @@ export default function App() {
         {aktif?.id === "foto" && <EvrakFoto />}
         {aktif?.id === "siparis" && <Siparis depoNo={depoKilidi} />}
         {aktif?.id === "siparisonay" && <SiparisOnay onayYetkisi={yetkili(oturum, "siparis_onay")} />}
+        {aktif?.id === "odemeonay" && <OdemeOnay onayYetkisi={yetkili(oturum, "odeme_onay")} />}
         {aktif?.id === "sayim" && <Sayim oturum={oturum} depoNo={depoKilidi} />}
         {aktif?.id === "fiyat" && <Fiyat />}
         {aktif?.id === "etiket" && <Etiket />}

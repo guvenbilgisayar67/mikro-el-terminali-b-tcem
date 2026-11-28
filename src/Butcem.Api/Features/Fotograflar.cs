@@ -18,7 +18,7 @@ namespace Butcem.Api.Features;
 /// </summary>
 public static class Fotograflar
 {
-    public static readonly string[] Turler = ["alis_faturasi", "alis_irsaliyesi", "satis_faturasi", "sevk"];
+    public static readonly string[] Turler = ["alis_faturasi", "alis_irsaliyesi", "satis_faturasi", "sevk", "odeme"];
     private const string Bekleyen = "_bekleyen";
     private const int EnBuyuk = 8 * 1024 * 1024;
 
@@ -29,7 +29,7 @@ public static class Fotograflar
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/fotograf").RequireYetki(Yetkiler.AlisFatura, Yetkiler.SatisFatura, Yetkiler.Sevk).WithTags("Fotoğraf");
+        var g = app.MapGroup("/api/fotograf").RequireYetki(Yetkiler.AlisFatura, Yetkiler.SatisFatura, Yetkiler.Sevk, Yetkiler.OdemeTalep, Yetkiler.OdemeOnay).WithTags("Fotoğraf");
 
         g.MapPost("/", (YukleIstek istek, HttpRequest req, ClaimsPrincipal user, Db db, IConfiguration config, IWebHostEnvironment env) =>
             TekrarKoruma.Calistir(req, db, "fotograf", user.Id(), () => Yukle(db, Kok(config, env), user, istek)));
@@ -92,7 +92,7 @@ public static class Fotograflar
 
     private static YukleSonuc Yukle(Db db, string kok, ClaimsPrincipal user, YukleIstek istek)
     {
-        if (!Turler.Contains(istek.Tur)) throw new IslemHatasi("Fotoğraf yalnız alış / satış faturası, alış irsaliyesi ve sevke eklenir.");
+        if (!Turler.Contains(istek.Tur)) throw new IslemHatasi("Fotoğraf yalnız alış / satış faturası, alış irsaliyesi, sevk ve ödemeye eklenir.");
         byte[] veri;
         try { veri = Convert.FromBase64String(istek.Veri ?? ""); }
         catch (FormatException) { throw new IslemHatasi("Fotoğraf okunamadı."); }

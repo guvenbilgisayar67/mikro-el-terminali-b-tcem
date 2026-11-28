@@ -151,6 +151,16 @@ sevkin yönü (çıkış ➜ giriş), stok adı, barkod, **kendi stoğum** (mor;
 giriş sevkse altında son faturalı alışı) ve **depo stokları** (mavi; gidecek depo vurgulu). Kendi stoğundan fazla
 yazılırsa uyarır, Ekle'ye ikinci basışta yine de ekler. Bağlantı yoksa ürün cihazdaki listeden gelir ve yalnız miktar sorulur.
 
+v0.13 (el terminali 0.10.0): **terminalden cariye ödeme, patron onayıyla**. `sql/01_butcem_app.sql` bir kez daha
+çalıştırılır (OdemeTalepleri tablosunu ekler). Yönetim'den mağaza personeline *Cariye ödeme talebi*, patrona *Ödeme talebi
+onayı* yetkisi verin. Terminalde **Ödeme** kutusu: *Ödeme yap* (cari, nakit / havale, tutar, açıklama, isteğe bağlı makbuz
+fotoğrafı; cari bakiyesi terminalde görünmez) ve *Verilen ödemeler* (onay bekliyor / onaylandı / reddedildi). Ödeme Mikro'ya
+hemen yazılmaz; panelde **Ödeme onayı** sayfasında patron tutarı, şekli ve kasayı / bankayı değiştirip **Onayla → Mikro** der:
+nakit ödeme **kasa ödeme fişi** (evrak tipi 65; cari borç, kasadan çıkış), havale **tediye makbuzu** (havale emriyle) olarak
+panelin kasa işlemleriyle aynı yapıda yazılır (belge no `ODEME-<no>`). Mağazanın kasası onay ekranında otomatik seçilsin
+diye `appsettings.json` içinde `"Odeme": { "DepoKasalari": { "4": "HATIP kasa kodu", ... } }` doldurun. Makbuz
+fotoğrafları `ButcemFotograflari\odeme\ODM_<no>\` altına kaydedilir.
+
 Sevk maliyeti ürünün son alış fiyatıdır (iskontolar düşülmüş). Mikro bazı sevklerde farklı bir maliyet
 önerebiliyor; bu yalnız maliyet raporunu etkiler, stok miktarını ve cariyi etkilemez.
 

@@ -91,6 +91,9 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
         if (api.yetkili("siparis_talep") || api.yetkili("siparis_onay")) kutu("🛒", Color.rgb(237, 233, 254), "Siparişler", null, new Runnable() {
             @Override public void run() { altMenu("siparis"); }
         });
+        if (api.yetkili("odeme_talep") || api.yetkili("odeme_onay")) kutu("💳", Color.rgb(254, 243, 199), "Ödeme", null, new Runnable() {
+            @Override public void run() { altMenu("odeme"); }
+        });
         if (api.yetkili("sevk")) kutu("🚚", Color.rgb(255, 244, 229), "Depolar arası sevk", null, new Runnable() {
             @Override public void run() { startActivity(new Intent(MenuActivity.this, SevkActivity.class)); }
         });

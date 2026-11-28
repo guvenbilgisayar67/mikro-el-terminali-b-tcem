@@ -57,7 +57,7 @@ export default function EvrakFoto() {
 }
 
 /** Resim yetkili istekle (token başlığı) blob olarak alınır. */
-function Resim({ yol }: { yol: string }) {
+export function Resim({ yol }: { yol: string }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     let u: string | null = null;

@@ -238,3 +238,30 @@ IF NOT EXISTS (SELECT 1 FROM dbo.Kullanicilar WHERE KullaniciAdi = N'admin')
 INSERT INTO dbo.Kullanicilar (KullaniciAdi, SifreHash, AdSoyad, Rol)
 VALUES (N'admin', N'$2a$11$bcjM6fVQwvnkKBOaBA8VtOYb8Hz0ty2yXqqdRkBMSlL8z59bx7GT6', N'Yönetici', N'admin');
 GO
+
+/* v0.13: cariye ödeme talebi. Mağaza (terminal) ödemeyi bildirir, ödeme onay yetkisi olan kişi tutarı / kasayı düzeltip
+   onaylar; onayda Mikro'ya kasa ödeme fişi (nakit) ya da tediye makbuzu (havale) yazılır (MikroEvrakTip / MikroSira). */
+IF OBJECT_ID(N'dbo.OdemeTalepleri') IS NULL
+CREATE TABLE dbo.OdemeTalepleri (
+    Id            int IDENTITY(1,1) PRIMARY KEY,
+    Depo          int NOT NULL,
+    CariKod       nvarchar(25) NOT NULL,
+    CariAd        nvarchar(127) NOT NULL DEFAULT N'',
+    Sekil         nvarchar(10) NOT NULL,             -- nakit, havale
+    Tutar         decimal(18,2) NOT NULL,
+    Aciklama      nvarchar(200) NULL,
+    Durum         nvarchar(12) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, onaylandi, reddedildi
+    OlusturanId   int NULL,
+    Zaman         datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    OnaylayanId   int NULL,
+    OnayZamani    datetime2 NULL,
+    RedSebebi     nvarchar(200) NULL,
+    OnayTutar     decimal(18,2) NULL,
+    HesapKod      nvarchar(25) NULL,                 -- nakitte kasa, havalede banka kodu
+    MikroEvrakTip int NULL,
+    MikroSira     int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OdemeTalepleri_Durum')
+    CREATE INDEX IX_OdemeTalepleri_Durum ON dbo.OdemeTalepleri (Durum, Depo);
+GO

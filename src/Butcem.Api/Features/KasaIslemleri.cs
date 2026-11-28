@@ -157,7 +157,7 @@ public static class KasaIslemleri
         }).RequireYetki(Yetkiler.Kasa);
     }
 
-    private static void TutarKontrol(IEnumerable<decimal> tutarlar, DateTime? tarih)
+    internal static void TutarKontrol(IEnumerable<decimal> tutarlar, DateTime? tarih)
     {
         var t = tutarlar.ToList();
         if (t.Count > 200) throw new IslemHatasi("Bir evrakta en fazla 200 satır olabilir.");
