@@ -58,7 +58,26 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         final String kod, ad, birim;
         String kaynakTur = "", kaynakKod = "", kaynakAd = "";
         double miktar, oneri = -1, stok = Double.NaN;
+        String hareket;   // son giriş / son çıkış / son iade özeti; merkezden gelmediyse null
         Kalem(String kod, String ad, String birim) { this.kod = kod; this.ad = ad; this.birim = birim; }
+    }
+
+    private static String gun(JSONObject o, String alan) {
+        String t = o.isNull(alan) ? "" : o.optString(alan);
+        return t.length() >= 10 ? t.substring(8, 10) + "." + t.substring(5, 7) + "." + t.substring(2, 4) : null;
+    }
+
+    /** Son giriş, son çıkış (iadeler sayılmaz) ve varsa son iade. */
+    private static String hareketOzeti(JSONObject o) {
+        String g = gun(o, "sonGiris"), c = gun(o, "sonCikis"), i = gun(o, "sonIade");
+        StringBuilder s = new StringBuilder("son giriş ").append(g == null ? "yok" : g)
+                .append(" · son çıkış ").append(c == null ? "yok" : c + ("sevk".equals(o.optString("sonCikisTur")) ? " (sevk)" : ""));
+        if (i != null) {
+            s.append("\nson iade ").append(i).append(" (").append("alis_iade".equals(o.optString("sonIadeTur")) ? "tedarikçiye" : "müşteriden");
+            if (!o.isNull("sonIadeMiktar")) s.append(", ").append(Ui.miktar(o.optDouble("sonIadeMiktar")));
+            s.append(")");
+        }
+        return s.toString();
     }
 
     private final BroadcastReceiver tarayici = new BroadcastReceiver() {
@@ -303,6 +322,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         k.kaynakAd = o.optString("kaynakAd");
         k.oneri = o.optDouble("miktar", 0);
         k.stok = o.optDouble("stok", Double.NaN);
+        k.hareket = hareketOzeti(o);
         return k;
     }
 
@@ -310,11 +330,9 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         if (kod.length() == 0) return;
         MiktarPenceresi.acikIseOnayla();
         barkod.setText("");
-        if (!planli) {
-            // Plansızda kaynak başlıktan gelir; ürün cihazdaki listeden de bulunabilir (çevrimdışı).
-            Yerel.Urun y = yerel.urunBul(kod);
-            if (y != null) { arttir(new Kalem(y.kod, y.ad, y.birim)); return; }
-        }
+        // Stok, son giriş / çıkış ve iade merkezden gelir; bağlantı yoksa ürün cihazdaki listeden alınır (plansız).
+        final Yerel.Urun y = planli ? null : yerel.urunBul(kod);
+        if (y != null && !Api.cevrimici) { arttir(new Kalem(y.kod, y.ad, y.birim)); return; }
         bilgi("Aranıyor…");
         api.get("/api/siparis-talep/urun?depo=" + depo() + "&k=" + EvrakActivity.kodla(kod), new Api.Sonuc() {
             @Override public void tamam(String govde) {
@@ -324,6 +342,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
             }
             @Override public void hata(int d, String m) {
                 durumGoster();
+                if (d == 0 && y != null) { arttir(new Kalem(y.kod, y.ad, y.birim)); return; }
                 hataGoster(kod + ": " + (d == 0 ? "merkeze ulaşılamıyor ve ürün cihazdaki listede yok" : m));
             }
         });
@@ -334,7 +353,9 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         final boolean yeni = x == null;
         if (yeni) { x = gelen; x.miktar = 0; kalemler.put(x.kod, x); }
         final Kalem k = x;
-        String ek = (k.oneri >= 0 ? "öneri " + Ui.miktar(k.oneri) : "") + (!Double.isNaN(k.stok) ? (k.oneri >= 0 ? " · " : "") + "stok " + Ui.miktar(k.stok) : "");
+        String ek = (!Double.isNaN(k.stok) ? "eldeki stok " + Ui.miktar(k.stok) + " " + k.birim : "")
+                + (k.oneri >= 0 ? (Double.isNaN(k.stok) ? "" : " · ") + "öneri " + Ui.miktar(k.oneri) : "")
+                + (k.hareket != null ? "\n" + k.hareket : "");
         MiktarPenceresi.sor(this, k.ad, k.birim, k.miktar, ek.length() > 0 ? ek : null, new MiktarPenceresi.Sonuc() {
             @Override public void ekle(double m) {
                 k.miktar += m;
@@ -372,6 +393,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
             StringBuilder alt = new StringBuilder(k.kod).append("  ·  sipariş ").append(Ui.miktar(k.miktar)).append(" ").append(k.birim);
             if (k.oneri >= 0) alt.append("  ·  öneri ").append(Ui.miktar(k.oneri));
             if (!Double.isNaN(k.stok)) alt.append("  ·  stok ").append(Ui.miktar(k.stok));
+            if (k.hareket != null) alt.append("\n").append(k.hareket);
             TextView t = Ui.yazi(this, alt.toString(), 13, false);
             t.setTextColor(k.miktar > 0 ? Ui.SOLUK : Ui.HATA);
             s.addView(t);

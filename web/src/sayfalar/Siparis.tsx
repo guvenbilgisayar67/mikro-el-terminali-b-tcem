@@ -5,7 +5,17 @@ import { Alan, CariOzet, CariSec, Depo, DepoSec, Durum, Mesaj, MesajKutusu, useV
 type Oneri = {
   kod: string; ad: string; birim: string; barkod: string; kaynakTur: "tedarikci" | "depo"; kaynakKod: string; kaynakAd: string;
   satis: number; gunluk: number; stok: number; acik: number; miktar: number; birimFiyat: number; sonGiris: string | null;
+  sonCikis: string | null; sonCikisTur: "satis" | "sevk" | null; sonIade: string | null; sonIadeTur: "satis_iade" | "alis_iade" | null; sonIadeMiktar: number | null;
 };
+
+/** Ürün satırının alt bilgisi: son giriş, son çıkış (iadeler hariç) ve varsa son iade. */
+export function hareketOzeti(s: Pick<Oneri, "sonGiris" | "sonCikis" | "sonCikisTur" | "sonIade" | "sonIadeTur" | "sonIadeMiktar">) {
+  const p: string[] = [];
+  p.push(`son giriş ${s.sonGiris ? tarih(s.sonGiris) : "yok"}`);
+  p.push(`son çıkış ${s.sonCikis ? `${tarih(s.sonCikis)}${s.sonCikisTur === "sevk" ? " (sevk)" : ""}` : "yok"}`);
+  if (s.sonIade) p.push(`son iade ${tarih(s.sonIade)} (${s.sonIadeTur === "alis_iade" ? "tedarikçiye" : "müşteriden"}${s.sonIadeMiktar != null ? `, ${miktar(s.sonIadeMiktar)}` : ""})`);
+  return p.join(" · ");
+}
 type Satir = Oneri & { siparis: string };
 type Gonderim = { kanal: string; alici: string; zaman: string; kullanici: string };
 type Ozet = {
@@ -205,7 +215,7 @@ function YeniSiparis({ depoNo, gonder }: { depoNo: number | null; gonder: () => 
                     {grup.satirlar.length === 0 && <tr><td colSpan={9} className="bos">Ürün okutun.</td></tr>}
                     {grup.satirlar.map((s) => (
                       <tr key={s.kod}>
-                        <td>{s.ad}<br /><small className="not">{s.barkod}{s.sonGiris ? ` · son giriş ${tarih(s.sonGiris)}` : ""}</small></td>
+                        <td>{s.ad}<br /><small className="not">{s.barkod} · {hareketOzeti(s)}</small></td>
                         <td className="s">{miktar(s.satis)}</td>
                         <td className="s">{miktar(s.gunluk)}</td>
                         <td className={"s" + (s.stok < 0 ? " eksi" : "")} title={s.stok < 0 ? "Mikro'da stok eksi; hesapta sıfır sayıldı" : ""}>{miktar(s.stok)}</td>
