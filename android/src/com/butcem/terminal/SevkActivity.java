@@ -206,20 +206,19 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
     private void okut(final String kod) {
         if (kod.length() == 0) return;
         MiktarPenceresi.acikIseOnayla();
+        SiparisUrunEkrani.acikIseOnayla();
         barkod.setText("");
-        Yerel.Urun y = yerel.urunBul(kod);
-        if (y != null) {
-            Kalem x = ekle(y.kod, y.ad, y.birim);
-            if (x.birimFiyat < 0 && Api.cevrimici) fiyatAl(kod, x);
-            return;
-        }
+        final Yerel.Urun y = yerel.urunBul(kod);
+        // Bağlantı yoksa ürün cihazdaki listeden alınır, ekranda stok bilgisi olmaz.
+        if (y != null && !Api.cevrimici) { ekle(y.kod, y.ad, y.birim, null); return; }
         bilgi("Aranıyor…");
-        api.get("/api/sevk/urun?k=" + kodla(kod), new Api.Sonuc() {
+        api.get("/api/sevk/urun?k=" + kodla(kod) + "&cikis=" + depoNo(cikisSecim) + "&giris=" + depoNo(girisSecim), new Api.Sonuc() {
             @Override public void tamam(String govde) {
                 durumGoster();
+                bilgi("");
                 try {
                     JSONObject u = new JSONObject(govde);
-                    Kalem x = ekle(u.optString("kod"), u.optString("ad"), u.optString("birim"));
+                    Kalem x = ekle(u.optString("kod"), u.optString("ad"), u.optString("birim"), u);
                     x.birimFiyat = u.optDouble("birimFiyat", -1);
                     listeyiGoster();
                 } catch (Exception e) {
@@ -228,18 +227,33 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
             }
             @Override public void hata(int d, String m) {
                 durumGoster();
+                if (d == 0 && y != null) { bilgi(""); ekle(y.kod, y.ad, y.birim, null); return; }
                 hataGoster(kod + ": " + (d == 0 ? "merkeze ulaşılamıyor ve ürün cihazdaki listede yok" : m));
             }
         });
     }
 
     /** Ürünü listeye alır ve miktarını sorar; vazgeçilirse yeni eklenen satır çıkarılır. */
-    private Kalem ekle(String kod, String ad, String birim) {
+    private int depoNo(Spinner sp) {
+        int i = sp.getSelectedItemPosition();
+        return i >= 0 && i < depoNolari.size() ? depoNolari.get(i) : -1;
+    }
+
+    private static String depoAdi(Spinner sp) {
+        Object o = sp.getSelectedItem();
+        if (o == null) return "";
+        String t = o.toString();
+        int i = t.indexOf(" · ");
+        return i >= 0 ? t.substring(i + 3) : t;
+    }
+
+    private Kalem ekle(String kod, String ad, String birim, JSONObject bilgi) {
         Kalem x = kalemler.get(kod);
         final boolean yeni = x == null;
         if (yeni) { x = new Kalem(kod, ad, birim); kalemler.put(kod, x); }
         final Kalem k = x;
-        MiktarPenceresi.sor(this, k.ad, k.birim, k.miktar, null, new MiktarPenceresi.Sonuc() {
+        SevkUrunEkrani.goster(this, k.ad, k.kod, k.birim, k.miktar, bilgi, depoAdi(cikisSecim), depoNo(girisSecim), depoAdi(girisSecim),
+                new MiktarPenceresi.Sonuc() {
             @Override public void ekle(double m) {
                 k.miktar += m;
                 bilgi("+" + Ui.miktar(m) + " " + k.birim + " · " + k.ad + " (toplam " + Ui.miktar(k.miktar) + ")");

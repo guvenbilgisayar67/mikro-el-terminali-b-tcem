@@ -145,6 +145,12 @@ ile belirtilir (A.DEPO = 3). **⏸ Beklet** yarım siparişi cihazda saklar; ba�
 "Bekletilen siparişler"e dokunarak kaldığınız yerden devam edersiniz. Sipariş ekranından çıkarken de "Beklet ve çık"
 seçilebilir. Panelde sipariş satırlarında son girişin miktarı ve son girişten beri çıkan da görünür.
 
+v0.12.1 (el terminali 0.9.1, SQL yok): **sevk ürün ekranı**. Depolar arası sevkte ürün okutulunca tam ekran açılır:
+sevkin yönü (çıkış ➜ giriş), stok adı, barkod, **kendi stoğum** (mor; yazılan miktara göre "sevkten sonra kalacak"),
+**gidecek deponun son girişi** (turuncu; bu ürünü en son hangi tarihte, kaç adet, sevkle mi faturayla mı aldığı; son
+giriş sevkse altında son faturalı alışı) ve **depo stokları** (mavi; gidecek depo vurgulu). Kendi stoğundan fazla
+yazılırsa uyarır, Ekle'ye ikinci basışta yine de ekler. Bağlantı yoksa ürün cihazdaki listeden gelir ve yalnız miktar sorulur.
+
 Sevk maliyeti ürünün son alış fiyatıdır (iskontolar düşülmüş). Mikro bazı sevklerde farklı bir maliyet
 önerebiliyor; bu yalnız maliyet raporunu etkiler, stok miktarını ve cariyi etkilemez.
 

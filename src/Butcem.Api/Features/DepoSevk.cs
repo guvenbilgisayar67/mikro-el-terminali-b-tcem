@@ -26,13 +26,25 @@ public static class DepoSevk
     {
         var g = app.MapGroup("/api/sevk").RequireYetki(Yetkiler.Sevk).WithTags("Depolar arası sevk");
 
-        // Okutulan ürün ve önerilen maliyet fiyatı (son alış).
-        g.MapGet("/urun", (string k, DateTime? tarih, Db db) =>
+        // Okutulan ürün ve önerilen maliyet fiyatı (son alış). Terminal ürün ekranı için çıkış / giriş deposu verilirse:
+        // barkod, tüm depoların stoğu, gidecek deponun bu ürünü en son aldığı giriş (sevk ya da fatura) ve son faturalı alışı.
+        g.MapGet("/urun", (string k, DateTime? tarih, int? cikis, int? giris, Db db, IConfiguration config) =>
         {
             using var conn = db.Mikro();
             var stok = MikroEvrak.Stok(conn, null, k);
             var fiyat = MikroEvrak.SonAlisFiyati(conn, null, stok.Kod, (tarih ?? DateTime.Today).Date);
-            return Results.Ok(new { stok.Kod, stok.Ad, stok.Birim, Miktar = 1m, BirimFiyat = Math.Round(fiyat, 4), Tutar = Math.Round(fiyat, 2) });
+            if (cikis is null)
+                return Results.Ok(new { stok.Kod, stok.Ad, stok.Birim, Miktar = 1m, BirimFiyat = Math.Round(fiyat, 4), Tutar = Math.Round(fiyat, 2) });
+            var depolar = Siparisler.DepoStoklari(conn, config, stok.Kod, cikis.Value);
+            var barkod = conn.ExecuteScalar<string?>(
+                "SELECT TOP 1 bar_kodu FROM BARKOD_TANIMLARI WITH (NOLOCK) WHERE bar_stokkodu = @kod", new { kod = stok.Kod }) ?? stok.Kod;
+            var (sonGiris, sonAlis) = giris is { } gd ? KarsiDepoGirisi(conn, stok.Kod, gd) : (null, null);
+            return Results.Ok(new
+            {
+                stok.Kod, stok.Ad, stok.Birim, Barkod = barkod, Miktar = 1m, BirimFiyat = Math.Round(fiyat, 4), Tutar = Math.Round(fiyat, 2),
+                KendiStok = depolar.FirstOrDefault(d => d.Depo == cikis)?.Stok ?? 0m,
+                Depolar = depolar, KarsiSonGiris = sonGiris, KarsiSonAlis = sonAlis,
+            });
         });
 
         // Kaydetmeden önce ürünleri ve önerilen fiyatı gösterir.
@@ -173,4 +185,49 @@ public static class DepoSevk
         }
         return new Sonuc(seri, sira, istek.Satirlar.Count, toplam);
     });
+
+    public sealed record DepoGirisi(DateTime Tarih, decimal Miktar, string Tur, string Kaynak);
+
+    private sealed record HamGiris(DateTime Tarih, int Tip, string? Cari, int CikisDepo, decimal Miktar);
+
+    /// <summary>
+    /// Gidecek deponun bu ürünü en son aldığı giriş (alış faturası / irsaliyesi ya da başka depodan sevk) ve son faturalı
+    /// alışı. Aynı evraktaki satırlar toplanır; iadeler ve iptaller sayılmaz.
+    /// </summary>
+    private static (DepoGirisi? SonGiris, DepoGirisi? SonAlis) KarsiDepoGirisi(System.Data.IDbConnection conn, string kod, int depo)
+    {
+        HamGiris? Oku(bool yalnizAlis) => conn.QueryFirstOrDefault<HamGiris>($"""
+            WITH g AS (
+                SELECT TOP 1 h.sth_tarih, CAST(h.sth_tip AS int) AS tip, h.sth_evraktip, h.sth_cari_kodu, h.sth_cikis_depo_no,
+                       h.sth_evrakno_seri, h.sth_evrakno_sira
+                FROM STOK_HAREKETLERI h WITH (NOLOCK)
+                WHERE h.sth_stok_kod = @kod AND h.sth_giris_depo_no = @depo AND h.sth_tarih >= @bas
+                  AND h.sth_normal_iade = 0 AND h.sth_miktar > 0 AND ISNULL(h.sth_iptal, 0) = 0
+                  AND ((h.sth_tip = 0 AND h.sth_evraktip IN (3, 13) AND h.sth_cari_kodu <> '')
+                    {(yalnizAlis ? "" : "OR (h.sth_tip = 2 AND h.sth_cins = 6 AND h.sth_cikis_depo_no <> @depo)")})
+                ORDER BY h.sth_tarih DESC, h.sth_create_date DESC
+            )
+            SELECT g.sth_tarih AS Tarih, g.tip AS Tip, g.sth_cari_kodu AS Cari, g.sth_cikis_depo_no AS CikisDepo,
+                   CAST(SUM(h.sth_miktar) AS decimal(18,3)) AS Miktar
+            FROM g
+            JOIN STOK_HAREKETLERI h WITH (NOLOCK)
+              ON h.sth_evraktip = g.sth_evraktip AND h.sth_evrakno_seri = g.sth_evrakno_seri AND h.sth_evrakno_sira = g.sth_evrakno_sira
+             AND h.sth_stok_kod = @kod AND h.sth_giris_depo_no = @depo AND h.sth_tip = g.tip
+            GROUP BY g.sth_tarih, g.tip, g.sth_cari_kodu, g.sth_cikis_depo_no
+            """, new { kod, depo, bas = DateTime.Today.AddYears(-2) });
+
+        DepoGirisi? Cevir(HamGiris? h)
+        {
+            if (h is null) return null;
+            var kaynak = h.Tip == 2
+                ? conn.ExecuteScalar<string?>("SELECT dep_adi FROM DEPOLAR WITH (NOLOCK) WHERE dep_no = @n", new { n = h.CikisDepo })?.Trim() ?? $"Depo {h.CikisDepo}"
+                : conn.ExecuteScalar<string?>("SELECT cari_unvan1 FROM CARI_HESAPLAR WITH (NOLOCK) WHERE cari_kod = @c", new { c = h.Cari })?.Trim() ?? h.Cari ?? "";
+            return new DepoGirisi(h.Tarih, h.Miktar, h.Tip == 2 ? "sevk" : "alis", kaynak);
+        }
+
+        var son = Oku(false);
+        // Son giriş zaten faturalı alışsa ayrıca sorgulanmaz.
+        var alis = son is { Tip: 0 } ? son : Oku(true);
+        return (Cevir(son), son is { Tip: 0 } ? null : Cevir(alis));
+    }
 }
