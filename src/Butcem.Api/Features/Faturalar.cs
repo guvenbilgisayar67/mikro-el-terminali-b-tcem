@@ -23,8 +23,9 @@ public static partial class Faturalar
     /// <param name="KdvDahil">true ise BirimFiyat KDV dahildir; satırın KDV oranıyla hariç fiyata çevrilir.</param>
     /// <summary>Iskontolar: en fazla 5 yüzde, Mikro'daki gibi zincirleme (her biri bir öncekinden kalan tutara uygulanır).
     /// Eski istemciler için tek IskontoYuzde de kabul edilir.</summary>
+    /// <param name="SipUid">Alış irsaliyesinde satırın bağlandığı sipariş satırı (SIPARISLER.sip_Guid); yalnız sunucu içinden verilir.</param>
     public sealed record SatirIstek(string Urun, decimal Miktar, decimal BirimFiyat, decimal? IskontoYuzde, bool KdvDahil = false,
-                                    List<decimal>? Iskontolar = null)
+                                    List<decimal>? Iskontolar = null, [property: System.Text.Json.Serialization.JsonIgnore] Guid? SipUid = null)
     {
         public decimal[] Yuzdeler => Iskontolar is { Count: > 0 } ? [.. Iskontolar] : IskontoYuzde is { } y ? [y] : [];
     }
@@ -160,7 +161,16 @@ public static partial class Faturalar
             return new Hesap(stok, s.Miktar, tutar, isk, kdv);
         }).ToList();
 
-    public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) => yazici.Calistir((conn, tx) =>
+    public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
+        AlisIrsaliyesi(yazici, config, istek, null);
+
+    /// <param name="satirUret">Verilirse satırlar yazım işleminin içinde üretilir (siparişe bağlı mal kabulde sipariş satırları kilitlenerek okunur).</param>
+    /// <remarks>
+    /// Siparişe bağlı satırda (SipUid) Mikro'nun yaptığı gibi sth_sip_uid doldurulur ve sipariş satırının sip_teslim_miktar'ı artırılır
+    /// (gerçek veride teslim miktarı = bağlı irsaliye miktarları toplamı; sip_kapat_fl değişmez, SIPARISLER_OZET'i trigger günceller).
+    /// </remarks>
+    public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek,
+                                               Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret) => yazici.Calistir((conn, tx) =>
     {
         var tarih = (istek.Tarih ?? DateTime.Today).Date;
         MikroEvrak.DepoKontrol(conn, tx, istek.DepoNo, tarih);
@@ -170,7 +180,10 @@ public static partial class Faturalar
                                       "sth_evrakno_seri", seri, "sth_evrakno_sira");
         var altKur = yazici.AlternatifKur(conn, tx);
         var srm = MikroEvrak.DepoSorumlulukMerkezi(conn, tx, istek.DepoNo);
-        var satirlar = Hesapla(conn, tx, config, istek.Satirlar);
+        var istekSatirlari = satirUret?.Invoke(conn, tx) ?? istek.Satirlar;
+        if (istekSatirlari.Count == 0) throw new IslemHatasi("Yazılacak satır yok.");
+        var satirlar = Hesapla(conn, tx, config, istekSatirlari);
+        var simdi = MikroEvrak.Simdi();
 
         for (var i = 0; i < satirlar.Count; i++)
         {
@@ -185,6 +198,17 @@ public static partial class Faturalar
             d["sth_maliyet_alternatif"] = Math.Round(net / altKur, 12);
             d["sth_maliyet_orjinal"] = net;
             for (var k = 1; k <= 10; k++) d[$"sth_isk_mas{k}"] = (byte)1;
+            if (istekSatirlari[i].SipUid is { } sipUid)
+            {
+                d["sth_sip_uid"] = sipUid;
+                // SIPARISLER trigger'ı SIPARISLER_OZET'e de yazdığı için etkilenen satır sayısı @@ROWCOUNT ile alınır.
+                var n = conn.ExecuteScalar<int>("""
+                    UPDATE SIPARISLER SET sip_teslim_miktar = sip_teslim_miktar + @miktar, sip_lastup_user = @kullanici, sip_lastup_date = @simdi
+                    WHERE sip_Guid = @sipUid AND sip_tip = 1 AND sip_stok_kod = @kod AND sip_musteri_kod = @cari AND sip_depono = @depo;
+                    SELECT @@ROWCOUNT;
+                    """, new { miktar = (double)s.Miktar, kullanici = yazici.KullaniciNo, simdi, sipUid, kod = s.Stok.Kod, cari = cari.Kod, depo = istek.DepoNo }, tx);
+                if (n != 1) throw new IslemHatasi($"{s.Stok.Ad}: bağlanacak sipariş satırı bulunamadı.");
+            }
             yazici.Ekle(conn, tx, "STOK_HAREKETLERI", d);
         }
         var ara = satirlar.Sum(s => s.Tutar - s.Iskonto);

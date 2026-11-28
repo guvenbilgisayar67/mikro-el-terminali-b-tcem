@@ -46,6 +46,7 @@ public static class Yetkiler
     public const string SiparisOnay = "siparis_onay";
     public const string OdemeTalep = "odeme_talep";
     public const string OdemeOnay = "odeme_onay";
+    public const string AlisIrsaliyeOnay = "alis_irsaliye_onay";
 
     public static readonly IReadOnlyList<(string Kod, string Ad)> Liste =
     [
@@ -71,12 +72,13 @@ public static class Yetkiler
         (Tediye, "Tediye makbuzu (havale ile ödeme)"),
         (OdemeTalep, "Cariye ödeme talebi (terminal; patron onayından sonra Mikro'ya)"),
         (OdemeOnay, "Ödeme talebi onayı (tutar / kasa düzeltme, Mikro'ya aktarım)"),
+        (AlisIrsaliyeOnay, "Alış irsaliyesi onayı (terminalden gelen planlı / plansız irsaliye, Mikro'ya aktarım)"),
     ];
 
     public static readonly string[] Tumu = Liste.Select(x => x.Kod).ToArray();
 
     /// <summary>Evrak ekranlarında cari seçebilmek için cari aramasını açan yetkiler.</summary>
-    public static readonly string[] CariArayabilir = [CariEkstre, CekGiris, CekCikis, AlisFatura, SatisFatura, Siparis, SiparisTalep, SiparisOnay, Kasa, Tediye, OdemeTalep, OdemeOnay];
+    public static readonly string[] CariArayabilir = [CariEkstre, CekGiris, CekCikis, AlisFatura, SatisFatura, Siparis, SiparisTalep, SiparisOnay, Kasa, Tediye, OdemeTalep, OdemeOnay, AlisIrsaliyeOnay];
 
     /// <summary>Yetkiler sütunu boşsa (eski kayıtlar) kullanıcı tipinin eski varsayılanı.</summary>
     public static string[] Varsayilan(string rol) => rol == Roller.Magaza ? [Sevk, Etiket] : Tumu;

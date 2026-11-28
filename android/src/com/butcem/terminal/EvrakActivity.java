@@ -81,14 +81,15 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
 
     static String ad(String tur) {
         if (ALIS_FATURASI.equals(tur)) return "Alış faturası";
-        if (ALIS_IRSALIYESI.equals(tur)) return "Toptan alış irsaliyesi";
+        if (ALIS_IRSALIYESI.equals(tur)) return "Plansız toptan alış irsaliyesi";
         if (SATIS_FATURASI.equals(tur)) return "Satış faturası";
         return "Evrak";
     }
 
     private String yol() {
         if (ALIS_FATURASI.equals(tur)) return "/api/fatura/alis";
-        if (ALIS_IRSALIYESI.equals(tur)) return "/api/fatura/alis-irsaliyesi";
+        // Toptan alış irsaliyesi Mikro'ya doğrudan yazılmaz: merkez onayına düşer (AlisIrsaliyeTalepleri).
+        if (ALIS_IRSALIYESI.equals(tur)) return "/api/alis-irsaliye-talep";
         return "/api/fatura/satis";
     }
 
@@ -178,7 +179,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         ozet = Ui.yazi(this, "", 15, true);
         l.addView(ozet, Ui.genis(this, 8));
 
-        kaydetDugmesi = Ui.dugme(this, ad(tur) + " kaydet", true);
+        kaydetDugmesi = Ui.dugme(this, ALIS_IRSALIYESI.equals(tur) ? "Merkeze onaya gönder" : ad(tur) + " kaydet", true);
         kaydetDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onayla(); }
         });
@@ -423,7 +424,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     private void onayla() {
         if (depoNolari.isEmpty()) { hataGoster("Depo listesi yok: bir kez bağlantı varken bu ekranı açın."); return; }
         new AlertDialog.Builder(this).setTitle(ad(tur))
-                .setMessage(cariAdi + "\n" + depoSecim.getSelectedItem() + "\n" + ozet.getText() + "\n\nMikro'ya kaydedilsin mi?")
+                .setMessage(cariAdi + "\n" + depoSecim.getSelectedItem() + "\n" + ozet.getText() + (ALIS_IRSALIYESI.equals(tur) ? "\n\nMerkez onayına gönderilsin mi? Onaylanınca Mikro'ya yazılır." : "\n\nMikro'ya kaydedilsin mi?"))
                 .setPositiveButton("Kaydet", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) { kaydet(); }
                 })
@@ -439,6 +440,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
             String tarih = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
             int depo = depoNolari.get(depoSecim.getSelectedItemPosition());
             JSONObject o = new JSONObject().put("cariKod", cariKod).put("depoNo", depo).put("tarih", tarih).put("satirlar", satirlar);
+            if (ALIS_IRSALIYESI.equals(tur)) o.put("tur", "plansiz");
             if (belgeNo != null && belgeNo.getText().toString().trim().length() > 0) {
                 o.put("belgeNo", belgeNo.getText().toString().trim());
                 o.put("belgeTarih", tarih);

@@ -18,7 +18,9 @@ import android.widget.Toast;
 public class AltMenuActivity extends Activity {
     private static final String[][] ALTLAR = {
             { "alis", "Alış faturası", "🧾", EvrakActivity.ALIS_FATURASI },
-            { "alis", "Toptan alış irsaliyesi", "📦", EvrakActivity.ALIS_IRSALIYESI },
+            { "alis", "Planlı toptan alış irsaliyesi", "📋", "alis_planli" },
+            { "alis", "Plansız toptan alış irsaliyesi", "📦", EvrakActivity.ALIS_IRSALIYESI },
+            { "alis", "Onaydaki irsaliyelerim", "⏳", "alis_irs_liste" },
             { "alis", "Bekleyen irsaliye → fatura", "🔗", "bekleyen" },
             { "satis", "Satış faturası", "🧾", EvrakActivity.SATIS_FATURASI },
             { "satis", "Toptan satış irsaliyesi", "📦", "" },
@@ -70,6 +72,8 @@ public class AltMenuActivity extends Activity {
             Toast.makeText(this, a[1] + " hazırlanıyor: Mikro'daki örnek evrakla doğrulandıktan sonra açılacak.", Toast.LENGTH_LONG).show();
             return;
         }
+        if ("alis_planli".equals(a[3])) { startActivity(new Intent(this, PlanliIrsaliyeActivity.class)); return; }
+        if ("alis_irs_liste".equals(a[3])) { startActivity(new Intent(this, IrsaliyeTalepListeActivity.class)); return; }
         if ("bekleyen".equals(a[3])) { startActivity(new Intent(this, BekleyenIrsaliyeActivity.class)); return; }
         if ("sayim_kontrolsuz".equals(a[3])) { startActivity(new Intent(this, SayimActivity.class)); return; }
         if ("sayim_kontrollu".equals(a[3])) { startActivity(new Intent(this, KontrolluSayimActivity.class)); return; }

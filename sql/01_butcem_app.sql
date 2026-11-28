@@ -290,3 +290,44 @@ GO
 IF COL_LENGTH(N'dbo.Sayimlar', N'AtamaId') IS NULL
     ALTER TABLE dbo.Sayimlar ADD AtamaId int NULL;
 GO
+
+/* v0.15: toptan alış irsaliyesi talebi (terminal). Planlı: tedarikçiye verilen siparişe karşı mal kabul; plansız: serbest.
+   Merkez onaylayınca Mikro'ya toptan alış irsaliyesi yazılır (planlıda satırlar siparişe bağlanır). */
+IF OBJECT_ID(N'dbo.AlisIrsaliyeTalepleri') IS NULL
+CREATE TABLE dbo.AlisIrsaliyeTalepleri (
+    Id          int IDENTITY(1,1) PRIMARY KEY,
+    Tur         nvarchar(10) NOT NULL,                -- planli, plansiz
+    Depo        int NOT NULL,
+    CariKod     nvarchar(25) NOT NULL,
+    CariAd      nvarchar(127) NOT NULL DEFAULT N'',
+    BelgeNo     nvarchar(50) NULL,
+    BelgeTarih  date NULL,
+    Tarih       date NOT NULL,
+    Siparisler  nvarchar(400) NULL,                   -- planlı: "SERI|SIRA;SERI|SIRA"
+    Durum       nvarchar(12) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, yaziliyor, onaylandi, reddedildi
+    OlusturanId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    OnaylayanId int NULL,
+    OnayZamani  datetime2 NULL,
+    RedSebebi   nvarchar(200) NULL,
+    MikroSeri   nvarchar(20) NULL,
+    MikroSira   int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AlisIrsaliyeTalepleri_Durum')
+    CREATE INDEX IX_AlisIrsaliyeTalepleri_Durum ON dbo.AlisIrsaliyeTalepleri (Durum, Depo);
+GO
+IF OBJECT_ID(N'dbo.AlisIrsaliyeTalepSatirlari') IS NULL
+CREATE TABLE dbo.AlisIrsaliyeTalepSatirlari (
+    TalepId    int NOT NULL REFERENCES dbo.AlisIrsaliyeTalepleri(Id),
+    SatirNo    int NOT NULL,
+    StokKodu   nvarchar(50) NOT NULL,
+    UrunAdi    nvarchar(127) NOT NULL,
+    Birim      nvarchar(20) NOT NULL,
+    Miktar     decimal(18,3) NOT NULL,
+    BirimFiyat decimal(18,4) NOT NULL,
+    OnayMiktar decimal(18,3) NULL,
+    OnayFiyat  decimal(18,4) NULL,
+    PRIMARY KEY (TalepId, SatirNo)
+);
+GO

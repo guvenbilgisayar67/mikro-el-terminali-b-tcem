@@ -221,6 +221,28 @@ siparişi çağırabilirsiniz). Tedarikçi siparişinde fiyat olarak son alış 
 
 Mağaza personeline sipariş yetkisi verilirse yalnız kendi deposunun siparişini görür ve verir.
 
+### 2c-2. Planlı / plansız toptan alış irsaliyesi (v0.15, terminal 0.12.0)
+
+Terminalde Alış kutusunda iki irsaliye seçeneği vardır. İkisi de **Mikro'ya doğrudan yazılmaz**, merkezin onayına düşer.
+
+- **Planlı toptan alış irsaliyesi:** tedarikçi ve depo seçilince bu tedarikçiye verilmiş açık siparişler (Mikro'da
+  verilen sipariş, sip_tip 1, kapatılmamış, kalanı olan) listelenir. Gelen mal hangi siparişe aitse işaretlenir
+  (birden fazla olabilir), tedarikçinin irsaliye no'su yazılır. Mal kabul ekranında her ürün için sipariş kalanı,
+  gelen ve fark renkli görünür (yeşil tam, turuncu eksik, kırmızı fazla, mor siparişte yok). Siparişte olmayan ürün
+  sorulup eklenir. Fiyat siparişteki birim fiyattır (siparişte fiyat yoksa son alış fiyatı).
+- **Plansız toptan alış irsaliyesi:** eski irsaliye ekranı; siparişe bağlı değildir, fiyat son alış fiyatıyla gelir.
+- **Onaydaki irsaliyelerim:** gönderilenlerin durumu (onay bekliyor / Mikro'ya işlendi ve numarası / reddedildi).
+
+Panelde **Alış irsaliyesi onayı** (yetki: *Alış irsaliyesi onayı*): irsaliye açılır, gelen miktar ve fiyat
+düzeltilebilir (0 yapılan satır yazılmaz). Planlıda sipariş / önceden gelen / gelen / fark ve "siparişte olup
+gelmeyenler" listesi görünür. **Onayla, Mikro'ya işle** denince mağazanın serisiyle toptan alış irsaliyesi
+(STOK_HAREKETLERI, evrak tipi 13) yazılır. Planlıda Mikro'nun kendi yaptığı gibi (gerçek veriden doğrulandı):
+satırın sth_sip_uid'i sipariş satırına bağlanır ve siparişin sip_teslim_miktar'ı gelen kadar artar; siparişten
+fazla gelen kısım ve siparişte olmayan ürünler aynı irsaliyede bağsız satır olur; eksik gelen kısım siparişte açık
+kalır (sipariş kapatılmaz, SIPARISLER_OZET'i Mikro'nun trigger'ı günceller). Aynı ürün seçili siparişlerin birden
+fazla satırında varsa en eski siparişten başlayarak dağıtılır. Fotoğraflar `alis_irsaliyesi/AIT_<no>` klasörüne
+gider. Güncellemede `sql/01_butcem_app.sql` yeniden çalıştırılmalı ve onaylayacak kişiye yeni yetki verilmeli.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde

@@ -197,6 +197,8 @@ final class Kuyruk {
             if ("fotograf".equals(tur)) return r.optBoolean("bekliyor") ? "evrak işlenince bağlanacak" : "evraka eklendi";
             if ("siparis_talep".equals(tur)) return "talep " + r.optInt("id") + ", patron onayında";
             if ("odeme_talep".equals(tur)) return "ödeme " + r.optInt("id") + ", patron onayında";
+            if (("alis_irsaliyesi".equals(tur) || "alis_irs_planli".equals(tur)) && r.has("id"))
+                return "irsaliye " + r.optInt("id") + " merkez onayında, toplam " + Ui.para(r.optDouble("toplam")) + " ₺ (KDV hariç)";
             if (tur != null && (tur.startsWith("alis_") || tur.startsWith("satis_")))
                 return EvrakActivity.ad(tur).toLowerCase(new Locale("tr", "TR")) + " " + r.optString("seri") + " " + r.optInt("sira")
                         + (r.has("toplam") ? ", toplam " + Ui.para(r.optDouble("toplam")) + " ₺" : "");
