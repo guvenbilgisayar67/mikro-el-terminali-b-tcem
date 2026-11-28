@@ -192,7 +192,8 @@ final class Kuyruk {
     static String sonucMetni(String tur, String cevap) {
         try {
             JSONObject r = new JSONObject(cevap);
-            if ("sevk".equals(tur)) return "sevk fişi " + r.optString("seri") + " " + r.optInt("sira");
+            if ("sevk".equals(tur)) return r.optBoolean("yolda") ? "sevk " + r.optInt("sira") + " yola çıktı, karşı depo teslim alacak"
+                    : "sevk fişi " + r.optString("seri") + " " + r.optInt("sira");
             if ("etiket".equals(tur)) return r.optInt("basilacak") + " etiket yazıcıya gönderildi";
             if ("fotograf".equals(tur)) return r.optBoolean("bekliyor") ? "evrak işlenince bağlanacak" : "evraka eklendi";
             if ("siparis_talep".equals(tur)) return "talep " + r.optInt("id") + ", patron onayında";

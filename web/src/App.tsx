@@ -37,7 +37,7 @@ const SAYFALAR: { id: Sayfa; ad: string; yetki: string[]; grup: string; ikon: Ik
   { id: "cekislem", ad: "Çek giriş / çıkış", yetki: ["cek_giris", "cek_cikis"], grup: "Evrak", ikon: "cek" },
   { id: "fatura", ad: "Fatura ve irsaliye", yetki: ["alis_fatura", "satis_fatura"], grup: "Evrak", ikon: "fatura" },
   { id: "kasa", ad: "Kasa ve ödemeler", yetki: ["kasa", "tediye"], grup: "Evrak", ikon: "nakit" },
-  { id: "sevk", ad: "Depolar arası sevk", yetki: ["sevk"], grup: "Evrak", ikon: "sevk" },
+  { id: "sevk", ad: "Depolar arası sevk", yetki: ["sevk", "sevk_onay"], grup: "Evrak", ikon: "sevk" },
   { id: "foto", ad: "Evrak fotoğrafları", yetki: ["alis_fatura", "satis_fatura", "sevk"], grup: "Evrak", ikon: "fatura" },
   { id: "siparis", ad: "Sipariş", yetki: ["siparis"], grup: "Evrak", ikon: "siparis" },
   { id: "siparisonay", ad: "Sipariş onayı", yetki: ["siparis_onay", "siparis_talep"], grup: "Evrak", ikon: "siparis" },
@@ -118,7 +118,7 @@ export default function App() {
         {aktif?.id === "cekislem" && <CekIslem oturum={oturum} />}
         {aktif?.id === "fatura" && <Fatura depoNo={depoKilidi} oturum={oturum} ilkSekme={sekme} />}
         {aktif?.id === "kasa" && <Kasa oturum={oturum} ilkSekme={sekme} />}
-        {aktif?.id === "sevk" && <Sevk depoNo={depoKilidi} />}
+        {aktif?.id === "sevk" && <Sevk depoNo={depoKilidi} gonderYetkisi={yetkili(oturum, "sevk")} onayYetkisi={yetkili(oturum, "sevk_onay")} />}
         {aktif?.id === "foto" && <EvrakFoto />}
         {aktif?.id === "siparis" && <Siparis depoNo={depoKilidi} />}
         {aktif?.id === "siparisonay" && <SiparisOnay onayYetkisi={yetkili(oturum, "siparis_onay")} />}

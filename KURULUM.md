@@ -243,6 +243,43 @@ kalır (sipariş kapatılmaz, SIPARISLER_OZET'i Mikro'nun trigger'ı günceller)
 fazla satırında varsa en eski siparişten başlayarak dağıtılır. Fotoğraflar `alis_irsaliyesi/AIT_<no>` klasörüne
 gider. Güncellemede `sql/01_butcem_app.sql` yeniden çalıştırılmalı ve onaylayacak kişiye yeni yetki verilmeli.
 
+### 2c-3. Depolar arası sevk: karşı depo teslim alır (v0.16, terminal 0.13.0)
+
+Terminalde **Depolar arası sevk** kutusu alt menüye açılır: *Sevk gönder*, *Gelen sevkler (teslim al)*,
+*Gönderdiğim sevkler*. Kutudaki rozet deponuza yolda olan sevk sayısıdır.
+
+1. **Gönderen depo** ürünleri okutup "Sevki gönder (yola çıkar)" der. Mikro'ya **yazılmaz**, sevk "yolda" olur
+   (numarası SVK ve sıra; fotoğraflar `sevk/SVK_<no>` klasörüne gider). Teslim alınmadıkça *Gönderdiğim sevkler*
+   ekranından geri çekilebilir (Mikro'ya hiçbir şey yazılmaz).
+2. **Alan depo** *Gelen sevkler*'den sevki açar, gelen malı okutur. Her ürünün gönderilen / gelen / fark miktarı
+   renkli görünür (yeşil tam, turuncu eksik, kırmızı fazla, mor sevkte yok). Okutulanlar cihazda saklanır.
+   "Teslim al" denince:
+   - **fark yoksa** sevk fişi hemen Mikro'ya yazılır (STOK_HAREKETLERI, evrak tipi 2, cins 6; çıkış deposunun
+     serisi, teslim günü tarihi),
+   - **fark varsa** sevk panelde merkezin onayına düşer.
+3. **Panel › Depolar arası sevk › Sevk takibi:** yoldaki sevkler ne kadar süredir yolda oldukları ile, farklı teslim
+   alınanlar ve Mikro'ya işlenenler. Farklı teslimde (yetki: *Sevk fark onayı*) Mikro'ya yazılacak miktar seçilir
+   (varsayılan gelen miktar; "Gönderilen miktarları yaz" düğmesi de var) ve onaylanır ya da sevk reddedilir.
+
+Güncellemede `sql/01_butcem_app.sql` yeniden çalıştırılmalı ve fark onaylayacak kişiye yeni yetki verilmeli.
+
+### 2c-4. Mağaza ağları: terminal girişte mağazayı IP'den bulur
+
+Panel › Yönetim › **Mağaza ağları**: her mağazanın VPN ağını yazın (`192.168.1.XX`, `192.168.1.0/24`,
+`192.168.1.10-192.168.1.50` ya da tek IP; merkez ağı için "Merkez"). En az bir ağ tanımlanınca:
+
+- El terminali yalnız tanımlı ağlardan girebilir; giriş ekranında hangi mağazada olduğu yazar ("📍 SOLAK").
+  Tanımsız ağda "Bu ağ tanımlı değil, giriş yapılamaz" yazar.
+- Mağaza personeli kendi mağazasının ağı dışından (panel dahil) giremez. Kullanıcının mağazası
+  "Cihazın ağından (IP) belirlensin" seçilirse aynı kullanıcı hangi mağazada girerse o mağaza olur.
+- Merkez / yönetici kullanıcı terminalde mağaza ağındaysa o mağaza varsayılan gelir. Panel girişi (merkez /
+  yönetici) kontrol edilmez.
+- Terminal oturumu açıkken başka ağa geçerse oturum kapanır, yeniden giriş ister.
+
+Önemli: sunucunun gördüğü IP, Yönetim sayfasında "Bu bilgisayarın sunucuya göründüğü IP" olarak yazar. VPN
+cihazı tüm mağazaları tek IP'ye çeviriyorsa (NAT) mağazalar ayırt edilemez; VPN'de mağaza IP'leri olduğu gibi
+geçmelidir. Ağ eklemeden önce bir terminalin giriş ekranındaki IP'yi kontrol edin.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde

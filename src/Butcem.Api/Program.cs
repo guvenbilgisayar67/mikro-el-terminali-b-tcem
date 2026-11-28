@@ -138,6 +138,7 @@ Siparisler.Map(app);
 SiparisTalepleri.Map(app);
 OdemeTalepleri.Map(app);
 AlisIrsaliyeTalepleri.Map(app);
+SevkTalepleri.Map(app);
 Fotograflar.Map(app);
 Sayim.Map(app);
 

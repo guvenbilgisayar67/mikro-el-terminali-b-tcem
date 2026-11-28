@@ -22,7 +22,7 @@ import org.json.JSONObject;
  */
 public class GirisActivity extends Activity {
     private Api api;
-    private TextView bilgi, mesaj;
+    private TextView bilgi, mesaj, konum;
     private Button giris;
 
     @Override
@@ -61,6 +61,15 @@ public class GirisActivity extends Activity {
         bilgi.setPadding(ip, ip, ip, ip);
         l.addView(bilgi, Ui.genis(this, 18));
 
+        // Cihazın ağından bulunan mağaza (merkezin panelde tanımladığı IP aralıkları).
+        konum = Ui.yazi(this, "", 16, true);
+        konum.setGravity(Gravity.CENTER);
+        konum.setPadding(ip, ip, ip, ip);
+        konum.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { konumOku(); }
+        });
+        l.addView(konum, Ui.genis(this, 10));
+
         giris = Ui.dugme(this, "Giriş", true);
         giris.setTextSize(22);
         giris.setMinHeight(Ui.dp(this, 64));
@@ -98,6 +107,37 @@ public class GirisActivity extends Activity {
             bilgi.setText(depo + api.kullaniciAdi() + "\nSunucu: " + api.sunucu().replace("http://", ""));
             giris.setEnabled(true);
         }
+        konumOku();
+    }
+
+    private boolean agIzinsiz;
+
+    private void konumOku() {
+        if (api.sunucu().length() == 0) return;
+        konum.setTextColor(Ui.SOLUK);
+        konum.setText("Mağaza algılanıyor…");
+        api.get("/api/giris/konum", new Api.Sonuc() {
+            @Override public void tamam(String govde) {
+                try {
+                    JSONObject o = new JSONObject(govde);
+                    String ip = o.optString("ip");
+                    agIzinsiz = false;
+                    if (!o.optBoolean("kontrol")) { konum.setText(""); return; }
+                    if (o.isNull("depoNo")) {
+                        agIzinsiz = true;
+                        konum.setTextColor(Ui.HATA);
+                        konum.setText("Bu ağ tanımlı değil (" + ip + ")\nGiriş yapılamaz. Merkez bu ağı mağazaya eklemeli.");
+                    } else {
+                        konum.setTextColor(Ui.VURGU);
+                        konum.setText("📍 " + o.optString("depoAdi") + "\n" + ip);
+                    }
+                } catch (Exception e) { konum.setText(""); }
+            }
+            @Override public void hata(int d, String m) {
+                konum.setTextColor(Ui.HATA);
+                konum.setText(d == 0 ? "Merkeze ulaşılamıyor. VPN bağlantısını kontrol edin." : "");
+            }
+        });
     }
 
     @Override public boolean onCreateOptionsMenu(Menu m) {
@@ -125,6 +165,7 @@ public class GirisActivity extends Activity {
                 }
             }
             @Override public void hata(int durum, String m) {
+                konumOku();
                 hataGoster(durum == 401 ? "Kullanıcı adı ya da şifre hatalı. Ayarlar'dan düzeltin." : m);
             }
         });

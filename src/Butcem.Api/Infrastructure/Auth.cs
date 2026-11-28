@@ -47,6 +47,7 @@ public static class Yetkiler
     public const string OdemeTalep = "odeme_talep";
     public const string OdemeOnay = "odeme_onay";
     public const string AlisIrsaliyeOnay = "alis_irsaliye_onay";
+    public const string SevkOnay = "sevk_onay";
 
     public static readonly IReadOnlyList<(string Kod, string Ad)> Liste =
     [
@@ -73,6 +74,7 @@ public static class Yetkiler
         (OdemeTalep, "Cariye ödeme talebi (terminal; patron onayından sonra Mikro'ya)"),
         (OdemeOnay, "Ödeme talebi onayı (tutar / kasa düzeltme, Mikro'ya aktarım)"),
         (AlisIrsaliyeOnay, "Alış irsaliyesi onayı (terminalden gelen planlı / plansız irsaliye, Mikro'ya aktarım)"),
+        (SevkOnay, "Sevk fark onayı (teslim alınan miktar gönderilenden farklıysa Mikro'ya aktarım)"),
     ];
 
     public static readonly string[] Tumu = Liste.Select(x => x.Kod).ToArray();
@@ -103,13 +105,16 @@ public sealed class TokenServisi(JwtAyarlari ayar)
 {
     /// <summary>Token yalnızca kullanıcıyı tanıtır; rol, depo ve yetkiler her istekte veritabanından okunur
     /// (<see cref="KullaniciYukleyici"/>), böylece yetki değişikliği ve pasife alma hemen geçerli olur.</summary>
-    public string Uret(int kullaniciId, string kullaniciAdi)
+    public string Uret(int kullaniciId, string kullaniciAdi, int? konum = null, bool terminal = false)
     {
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, kullaniciId.ToString()),
             new(ClaimTypes.Name, kullaniciAdi),
         };
+        // Girişte IP'den bulunan mağaza (0 = merkez) ve el terminali oturumu: her istekte ağ buna göre denetlenir.
+        if (konum is not null) claims.Add(new Claim("konum", konum.Value.ToString()));
+        if (terminal) claims.Add(new Claim("cihaz", "terminal"));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ayar.Anahtar));
         var token = new JwtSecurityToken(
@@ -145,6 +150,10 @@ public static class KullaniciBilgisi
 
     public static bool MagazaKullanicisi(this ClaimsPrincipal u) => u.IsInRole(Roller.Magaza);
 
+    /// <summary>Cihazın girişte IP'sinden bulunan mağazası (merkez ağı ya da kontrol kapalıysa null).</summary>
+    public static int? Konum(this ClaimsPrincipal u) =>
+        int.TryParse(u.FindFirstValue("konum"), out var d) && d > 0 ? d : null;
+
     /// <summary>Mağaza kullanıcısı yalnız kendi deposuna evrak girebilir.</summary>
     public static void DepoYetkisi(this ClaimsPrincipal u, int depo)
     {
@@ -176,13 +185,32 @@ public sealed class KullaniciYukleyici(Db db, IMemoryCache onbellek)
         });
         if (k is null || !k.Aktif) { ctx.Fail("Kullanıcı pasif ya da silinmiş."); return; }
 
+        // Mağaza ağı kontrolü: terminal oturumu ve mağaza kullanıcısı yalnız tanımlı ağdan, girdiği mağazanın ağından çalışır.
+        var tokenKonum = int.TryParse(ctx.Principal?.FindFirstValue("konum"), out var tk) ? tk : (int?)null;
+        var terminal = ctx.Principal?.FindFirstValue("cihaz") == "terminal";
+        int? konum = tokenKonum;
+        if (terminal || k.Rol == Roller.Magaza)
+        {
+            var (acik, ipDepo) = MagazaAglari.Bul(db, onbellek, ctx.HttpContext.Connection.RemoteIpAddress);
+            if (acik)
+            {
+                if (ipDepo is null || (tokenKonum is not null && ipDepo != tokenKonum) || (k.Rol == Roller.Magaza && k.DepoNo is not null && ipDepo != k.DepoNo))
+                { ctx.Fail("Cihaz mağaza ağının dışında ya da başka mağazanın ağında."); return; }
+                konum = ipDepo;
+            }
+        }
+
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, k.Id.ToString()),
             new(ClaimTypes.Name, k.KullaniciAdi),
             new(ClaimTypes.Role, k.Rol),
         };
-        if (k.Rol == Roller.Magaza && k.DepoNo is not null) claims.Add(new Claim("depo", k.DepoNo.Value.ToString()));
+        var depo = k.Rol == Roller.Magaza ? k.DepoNo ?? (konum is > 0 ? konum : null) : null;
+        if (depo is not null) claims.Add(new Claim("depo", depo.Value.ToString()));
+        else if (k.Rol == Roller.Magaza) { ctx.Fail("Mağaza kullanıcısının deposu belirlenemedi."); return; }
+        if (konum is not null) claims.Add(new Claim("konum", konum.Value.ToString()));
+        if (terminal) claims.Add(new Claim("cihaz", "terminal"));
         claims.AddRange(Yetkiler.Coz(k.Rol, k.Yetkiler).Select(y => new Claim(Yetkiler.YetkiClaim, y)));
         ctx.Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, JwtBearerDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role));
     }

@@ -69,7 +69,7 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
         // Yetkiler panelden değişmiş olabilir; oturum düştüyse kayıtlı bilgilerle yeniden gir.
         api.get("/api/ben", new Api.Sonuc() {
             @Override public void tamam(String govde) {
-                try { api.oturumKaydet(new JSONObject(govde)); kutulariKur(); } catch (Exception ignored) { }
+                try { api.oturumKaydet(new JSONObject(govde)); kutulariKur(); durumGoster(); gelenSevkOku(); } catch (Exception ignored) { }
             }
             @Override public void hata(int d, String m) { if (d == 401) yenidenGir(); }
         });
@@ -104,6 +104,22 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
         return "Depo " + no;
     }
 
+    /** Deponuza yolda olan (teslim alınmamış) sevk sayısı: Depolar arası sevk kutusunda rozet. */
+    private int gelenSevk;
+
+    private void gelenSevkOku() {
+        if (!api.yetkili("sevk") || api.depoNo() <= 0) { gelenSevk = 0; return; }
+        api.get("/api/sevk/talep/gelen-sayisi?depo=" + api.depoNo(), new Api.Sonuc() {
+            @Override public void tamam(String govde) {
+                try {
+                    int n = new JSONObject(govde).optInt("sayi");
+                    if (n != gelenSevk) { gelenSevk = n; kutulariKur(); }
+                } catch (Exception ignored) { }
+            }
+            @Override public void hata(int d, String m) { }
+        });
+    }
+
     private void kutulariKur() {
         izgara.removeAllViews();
         int bekleyen = Yerel.al(this).bekleyenSayisi();
@@ -116,8 +132,8 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
         if (api.yetkili("siparis_talep") || api.yetkili("siparis_onay")) kutu(R.drawable.ik_siparis, 0xFF8B5CF6, 0xFF6D28D9, "Siparişler", null, new Runnable() {
             @Override public void run() { altMenu("siparis"); }
         });
-        if (api.yetkili("sevk")) kutu(R.drawable.ik_sevk, 0xFFF59E0B, 0xFFC2410C, "Depolar arası sevk", null, new Runnable() {
-            @Override public void run() { startActivity(new Intent(MenuActivity.this, SevkActivity.class)); }
+        if (api.yetkili("sevk")) kutu(R.drawable.ik_sevk, 0xFFF59E0B, 0xFFC2410C, "Depolar arası sevk", gelenSevk > 0 ? String.valueOf(gelenSevk) : null, new Runnable() {
+            @Override public void run() { altMenu("sevk"); }
         });
         if (api.yetkili("odeme_talep") || api.yetkili("odeme_onay")) kutu(R.drawable.ik_odeme, 0xFFEAB308, 0xFFA16207, "Ödeme", null, new Runnable() {
             @Override public void run() { altMenu("odeme"); }
@@ -171,7 +187,10 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
             @Override public void tamam(String govde) {
                 try { api.oturumKaydet(new JSONObject(govde)); kutulariKur(); } catch (Exception e) { girise(); }
             }
-            @Override public void hata(int d, String m) { if (d == 401) { api.cikis(); girise(); } }
+            // 400: ağ / mağaza uygun değil (mesaj giriş ekranında görünür).
+            @Override public void hata(int d, String m) {
+                if (d == 401 || d == 400) { api.cikis(); girise(); if (d == 400) Toast.makeText(MenuActivity.this, m, Toast.LENGTH_LONG).show(); }
+            }
         });
     }
 

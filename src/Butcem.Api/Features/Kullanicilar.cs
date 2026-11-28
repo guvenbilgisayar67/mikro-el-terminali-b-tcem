@@ -20,7 +20,17 @@ public static class Kullanicilar
 
     public static void Map(WebApplication app)
     {
-        app.MapPost("/api/giris", (GirisIstegi g, Db db, TokenServisi tokens, IslemLogu log) =>
+        // Giriş ekranı: cihazın IP'si hangi mağazanın ağında (terminal girişten önce mağaza adını gösterir).
+        app.MapGet("/api/giris/konum", (HttpContext http, Db db, IMemoryCache onbellek) =>
+        {
+            var ip = http.Connection.RemoteIpAddress;
+            var (acik, depo) = MagazaAglari.Bul(db, onbellek, ip);
+            return Results.Ok(new { ip = MagazaAglari.Yazi(ip), kontrol = acik, depoNo = depo, depoAdi = depo is null ? null : DepoAdi(db, depo.Value) });
+        })
+        .AllowAnonymous()
+        .WithTags("Giriş");
+
+        app.MapPost("/api/giris", (GirisIstegi g, HttpContext http, Db db, IMemoryCache onbellek, TokenServisi tokens, IslemLogu log) =>
         {
             using var conn = db.App();
             var k = conn.QuerySingleOrDefault<Kayit>(
@@ -31,9 +41,36 @@ public static class Kullanicilar
                 log.Yaz(null, "giris_hatali", new { g.KullaniciAdi });
                 return Results.Unauthorized();
             }
+            // Mağaza ağı kontrolü (MagazaAglari): terminal ve mağaza kullanıcısı yalnız tanımlı ağdan girer, mağaza IP'den bulunur.
+            var terminal = http.Request.Headers["X-Cihaz"].ToString() == "terminal";
+            var ip = http.Connection.RemoteIpAddress;
+            int? konum = null;
+            if (terminal || k.Rol == Roller.Magaza)
+            {
+                var (acik, ipDepo) = MagazaAglari.Bul(db, onbellek, ip);
+                if (acik)
+                {
+                    if (ipDepo is null)
+                    {
+                        log.Yaz(k.Id, "giris_ag_red", new { ip = MagazaAglari.Yazi(ip) });
+                        throw new IslemHatasi($"Bu ağdan ({MagazaAglari.Yazi(ip)}) giriş izni yok. Merkez, panelde Yönetim › Mağaza ağları'na bu ağı eklemeli.");
+                    }
+                    if (k.Rol == Roller.Magaza && (ipDepo == 0 || (k.DepoNo is not null && k.DepoNo != ipDepo)))
+                    {
+                        log.Yaz(k.Id, "giris_ag_red", new { ip = MagazaAglari.Yazi(ip), ipDepo });
+                        throw new IslemHatasi(ipDepo == 0
+                            ? "Mağaza kullanıcısı merkez ağından giremez."
+                            : $"Bu kullanıcı {DepoAdi(db, k.DepoNo!.Value)} mağazasına bağlı; cihaz {DepoAdi(db, ipDepo.Value)} ağında ({MagazaAglari.Yazi(ip)}).");
+                    }
+                    konum = ipDepo;
+                }
+            }
+            var depo = k.Rol == Roller.Magaza ? k.DepoNo ?? (konum is > 0 ? konum : null) : konum is > 0 ? konum : null;
+            if (k.Rol == Roller.Magaza && depo is null)
+                throw new IslemHatasi("Bu kullanıcının mağazası cihazın ağından belirlenir; önce panelde mağaza ağlarını tanımlayın.");
             conn.Execute("UPDATE Kullanicilar SET SonGiris = SYSDATETIME() WHERE Id = @Id", new { k.Id });
-            log.Yaz(k.Id, "giris", null);
-            return Results.Ok(new GirisCevabi(tokens.Uret(k.Id, k.KullaniciAdi), k.AdSoyad, k.Rol, k.DepoNo, Yetkiler.Coz(k.Rol, k.Yetkiler)));
+            log.Yaz(k.Id, "giris", new { ip = MagazaAglari.Yazi(ip), konum, terminal });
+            return Results.Ok(new GirisCevabi(tokens.Uret(k.Id, k.KullaniciAdi, konum, terminal), k.AdSoyad, k.Rol, depo, Yetkiler.Coz(k.Rol, k.Yetkiler)));
         })
         .AllowAnonymous()
         .WithTags("Giriş");
@@ -57,7 +94,8 @@ public static class Kullanicilar
             using var conn = db.App();
             var ad = conn.ExecuteScalar<string>("SELECT AdSoyad FROM Kullanicilar WHERE Id = @id", new { id = user.Id() }) ?? "";
             var rol = user.FindFirstValue(ClaimTypes.Role) ?? "";
-            return Results.Ok(new Ben(user.Identity!.Name!, ad, rol, user.Depo(),
+            // Merkez / admin terminalde mağaza ağındaysa o mağaza varsayılan olur (kısıtlama yalnız mağaza kullanıcısında).
+            return Results.Ok(new Ben(user.Identity!.Name!, ad, rol, user.Depo() ?? user.Konum(),
                 user.FindAll(Yetkiler.YetkiClaim).Select(c => c.Value).ToArray()));
         })
         .RequireAuthorization(Roller.Herkes)
@@ -71,6 +109,25 @@ public static class Kullanicilar
             return Results.Ok(conn.Query<Liste>(
                 "SELECT Id, KullaniciAdi, AdSoyad, Rol, DepoNo, Aktif, SonGiris, Yetkiler FROM Kullanicilar ORDER BY KullaniciAdi")
                 .Select(k => new Kullanici(k.Id, k.KullaniciAdi, k.AdSoyad, k.Rol, k.DepoNo, k.Aktif, k.SonGiris, Yetkiler.Coz(k.Rol, k.Yetkiler))));
+        });
+
+        // Mağaza ağları: tümü birlikte kaydedilir.
+        g.MapGet("/aglar", (Db db) => Results.Ok(MagazaAglari.Liste(db)));
+        g.MapPut("/aglar", (List<MagazaAglari.Ag> aglar, HttpContext http, ClaimsPrincipal user, Db db, IMemoryCache onbellek, IslemLogu log) =>
+        {
+            var hatali = aglar.Where(a => MagazaAglari.Coz(a.Aralik) is null).Select(a => a.Aralik).ToList();
+            if (hatali.Count > 0) throw new IslemHatasi("Anlaşılmayan aralık: " + string.Join(", ", hatali) + ". Örnek: 192.168.1.XX ya da 192.168.1.0/24");
+            if (aglar.Any(a => a.DepoNo < 0)) throw new IslemHatasi("Depo seçin.");
+            using var conn = db.App();
+            using var tx = conn.BeginTransaction();
+            conn.Execute("DELETE FROM MagazaAglari", transaction: tx);
+            conn.Execute("INSERT INTO MagazaAglari (DepoNo, Aralik, Aciklama) VALUES (@DepoNo, @Aralik, @Aciklama)",
+                aglar.Select(a => new { a.DepoNo, Aralik = a.Aralik.Trim(), Aciklama = string.IsNullOrWhiteSpace(a.Aciklama) ? null : a.Aciklama.Trim() }), tx);
+            tx.Commit();
+            MagazaAglari.Unut(onbellek);
+            log.Yaz(user.Id(), "magaza_aglari", aglar);
+            var (_, benim) = MagazaAglari.Bul(db, onbellek, http.Connection.RemoteIpAddress);
+            return Results.Ok(new { kayit = aglar.Count, ip = MagazaAglari.Yazi(http.Connection.RemoteIpAddress), depo = benim });
         });
 
         // Yönetim ekranındaki yetki kutucukları.
@@ -108,7 +165,6 @@ public static class Kullanicilar
     {
         if (string.IsNullOrWhiteSpace(k.KullaniciAdi)) return "Kullanıcı adı boş olamaz.";
         if (k.Rol is not (Roller.Admin or Roller.Merkez or Roller.Magaza)) return "Rol: admin, merkez ya da magaza.";
-        if (k.Rol == Roller.Magaza && k.DepoNo is null) return "Mağaza kullanıcısına depo seçilmeli.";
         if (k.Rol == Roller.Magaza && k.Yetkiler?.Contains(Yetkiler.Ciro) == true)
             return "Günün cirosu tüm mağazaları gösterir; mağaza kullanıcısına verilemez.";
         if (k.Rol == Roller.Magaza && k.Yetkiler?.Contains(Yetkiler.SayimOnay) == true)
@@ -119,7 +175,19 @@ public static class Kullanicilar
         return null;
     }
 
+    // Mağaza kullanıcısında depo boşsa mağaza girişte cihazın ağından (MagazaAglari) belirlenir.
     private static int? Depo(KullaniciKaydi k) => k.Rol == Roller.Magaza ? k.DepoNo : null;
+
+    private static string DepoAdi(Db db, int no)
+    {
+        if (no == 0) return "Merkez";
+        try
+        {
+            using var m = db.Mikro();
+            return m.ExecuteScalar<string?>("SELECT dep_adi FROM DEPOLAR WITH (NOLOCK) WHERE dep_no = @no", new { no })?.Trim() ?? $"Depo {no}";
+        }
+        catch (Exception) { return $"Depo {no}"; }
+    }
 
     // Admin için sütun boş kalır (her şeye yetkili); diğerlerinde seçilen yetkiler.
     private static string? Sutun(KullaniciKaydi k) =>

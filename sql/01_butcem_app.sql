@@ -331,3 +331,51 @@ CREATE TABLE dbo.AlisIrsaliyeTalepSatirlari (
     PRIMARY KEY (TalepId, SatirNo)
 );
 GO
+
+-- Depolar arası sevk: gönderen depo sevki yola çıkarır (Mikro'ya yazılmaz); alan depo malı okutup teslim alır.
+-- Gelen = gönderilen ise teslimde Mikro'ya depolar arası sevk fişi yazılır; fark varsa sevk merkezin onayına düşer.
+IF OBJECT_ID(N'dbo.SevkTalepleri') IS NULL
+CREATE TABLE dbo.SevkTalepleri (
+    Id           int IDENTITY(1,1) PRIMARY KEY,
+    CikisDepo    int NOT NULL,
+    GirisDepo    int NOT NULL,
+    Tarih        date NOT NULL,                       -- gönderim günü
+    Durum        nvarchar(12) NOT NULL DEFAULT N'yolda',   -- yolda, fark, yaziliyor, islendi, iptal
+    OlusturanId  int NULL,
+    Zaman        datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    TeslimAlanId int NULL,
+    TeslimZamani datetime2 NULL,
+    OnaylayanId  int NULL,
+    OnayZamani   datetime2 NULL,
+    Aciklama     nvarchar(200) NULL,                  -- geri çekme / red sebebi
+    MikroSeri    nvarchar(20) NULL,
+    MikroSira    int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SevkTalepleri_Durum')
+    CREATE INDEX IX_SevkTalepleri_Durum ON dbo.SevkTalepleri (Durum, GirisDepo, CikisDepo);
+GO
+IF OBJECT_ID(N'dbo.SevkTalepSatirlari') IS NULL
+CREATE TABLE dbo.SevkTalepSatirlari (
+    TalepId     int NOT NULL REFERENCES dbo.SevkTalepleri(Id),
+    SatirNo     int NOT NULL,
+    StokKodu    nvarchar(50) NOT NULL,
+    UrunAdi     nvarchar(127) NOT NULL,
+    Birim       nvarchar(20) NOT NULL,
+    Miktar      decimal(18,3) NOT NULL,               -- gönderilen (sevkte olmayıp gelen üründe 0)
+    GelenMiktar decimal(18,3) NULL,                   -- alan deponun okuttuğu
+    OnayMiktar  decimal(18,3) NULL,                   -- Mikro'ya yazılan
+    PRIMARY KEY (TalepId, SatirNo)
+);
+GO
+
+-- Mağaza ağları: terminal girişte IP'sinden mağazası bulunur; tanımlı değilse giriş yapılamaz (en az bir satır varsa).
+-- DepoNo 0 = merkez. Aralik: 192.168.1.XX, 192.168.1.0/24, 192.168.1.10-192.168.1.50 ya da tek IP.
+IF OBJECT_ID(N'dbo.MagazaAglari') IS NULL
+CREATE TABLE dbo.MagazaAglari (
+    Id       int IDENTITY(1,1) PRIMARY KEY,
+    DepoNo   int NOT NULL,
+    Aralik   nvarchar(60) NOT NULL,
+    Aciklama nvarchar(100) NULL
+);
+GO

@@ -1,12 +1,14 @@
 import { Fragment, useRef, useState } from "react";
 import { api, bugun, miktar, para, qs, tarih } from "../api";
-import { Alan, DepoSec, Durum, Mesaj, MesajKutusu, useVeri, YazmaDurumu } from "../ortak";
+import { Alan, DepoSec, Durum, Mesaj, MesajKutusu, useVeri } from "../ortak";
+import SevkTakip from "./SevkTakip";
 
 type Satir = { kod: string; ad: string; birim: string; miktar: number; birimFiyat: number; tutar: number };
 type Ozet = { seri: string; sira: number; tarih: string; cikisDepo: number; girisDepo: number; satirSayisi: number; miktar: number; tutar: number };
 type Detay = { satirNo: number; stokKodu: string; urunAdi: string; miktar: number; tutar: number };
 
-export default function Sevk({ depoNo }: { depoNo: number | null }) {
+export default function Sevk({ depoNo, gonderYetkisi, onayYetkisi }: { depoNo: number | null; gonderYetkisi: boolean; onayYetkisi: boolean }) {
+  const [sekme, setSekme] = useState<"yeni" | "takip">(gonderYetkisi ? "yeni" : "takip");
   const [cikis, setCikis] = useState<number | "">(depoNo ?? "");
   const [giris, setGiris] = useState<number | "">("");
   const [gun, setGun] = useState(bugun());
@@ -16,7 +18,7 @@ export default function Sevk({ depoNo }: { depoNo: number | null }) {
   const [kaydediliyor, setKaydediliyor] = useState(false);
   const [acik, setAcik] = useState<string | null>(null);
   const girisRef = useRef<HTMLInputElement>(null);
-  const liste = useVeri<Ozet[]>(`/api/sevk?${qs({ bas: null, bit: null })}`);
+  const liste = useVeri<Ozet[]>(gonderYetkisi ? `/api/sevk?${qs({ bas: null, bit: null })}` : null);
   const detay = useVeri<Detay[]>(acik ? `/api/sevk/detay?${acik}` : null);
 
   const istek = (s: Satir[]) => ({ cikisDepo: cikis, girisDepo: giris, tarih: gun, satirlar: s.map((x) => ({ urun: x.kod, miktar: x.miktar })) });
@@ -46,7 +48,7 @@ export default function Sevk({ depoNo }: { depoNo: number | null }) {
     setKaydediliyor(true);
     try {
       const r = await api.post<{ seri: string; sira: number; satirSayisi: number; tutar: number }>("/api/sevk", istek(satirlar));
-      setMesaj({ tur: "bilgi", metin: `Sevk fişi kaydedildi: ${r.seri || "(seri yok)"} ${r.sira}, ${r.satirSayisi} satır, ${para(r.tutar)} TL.` });
+      setMesaj({ tur: "bilgi", metin: `Sevk ${r.sira} yola çıktı: ${r.satirSayisi} ürün, ${para(r.tutar)} TL. Karşı depo teslim alınca Mikro'ya yazılır (Sevk takibi sekmesi).` });
       setSatirlar([]);
       liste.yenile();
     } catch (err) {
@@ -60,8 +62,14 @@ export default function Sevk({ depoNo }: { depoNo: number | null }) {
 
   return (
     <section>
-      <header className="sayfa-baslik"><h1>Depolar arası sevk</h1></header>
-      <YazmaDurumu />
+      <header className="sayfa-baslik">
+        <h1>Depolar arası sevk</h1>
+        <div className="sekmeler">
+          {gonderYetkisi && <button className={sekme === "yeni" ? "aktif" : ""} onClick={() => setSekme("yeni")}>Sevk gönder</button>}
+          <button className={sekme === "takip" ? "aktif" : ""} onClick={() => setSekme("takip")}>Sevk takibi</button>
+        </div>
+      </header>
+      {sekme === "takip" ? <SevkTakip onayYetkisi={onayYetkisi} /> : <>
       <div className="filtre">
         <DepoSec etiket="Çıkış deposu" deger={cikis} degisti={setCikis} kilitli={depoNo != null} />
         <DepoSec etiket="Giriş deposu" deger={giris} degisti={setGiris} />
@@ -90,11 +98,11 @@ export default function Sevk({ depoNo }: { depoNo: number | null }) {
       <div className="kaydet">
         <span>{satirlar.length} ürün, {para(toplam)} TL</span>
         <button disabled={kaydediliyor || !cikis || !giris || cikis === giris || satirlar.length === 0 || satirlar.some((s) => s.miktar <= 0)} onClick={kaydet}>
-          {kaydediliyor ? "Kaydediliyor…" : "Sevki kaydet"}
+          {kaydediliyor ? "Gönderiliyor…" : "Sevki gönder (yola çıkar)"}
         </button>
       </div>
 
-      <h2>Son 30 günün sevkleri</h2>
+      <h2>Mikro'daki sevk fişleri (son 30 gün)</h2>
       <Durum hata={liste.hata} yukleniyor={liste.yukleniyor} />
       <table>
         <thead><tr><th>Evrak</th><th>Tarih</th><th>Çıkış</th><th>Giriş</th><th className="s">Satır</th><th className="s">Miktar</th><th className="s">Tutar</th></tr></thead>
@@ -124,6 +132,7 @@ export default function Sevk({ depoNo }: { depoNo: number | null }) {
           ))}
         </tbody>
       </table>
+      </>}
     </section>
   );
 }

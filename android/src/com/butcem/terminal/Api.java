@@ -110,6 +110,8 @@ public final class Api {
                     c.setReadTimeout(30000);
                     c.setRequestMethod(yontem);
                     c.setRequestProperty("Accept", "application/json");
+                    // Sunucu el terminali oturumunu mağaza ağına (IP aralığına) göre denetler.
+                    c.setRequestProperty("X-Cihaz", "terminal");
                     if (tk != null) c.setRequestProperty("Authorization", "Bearer " + tk);
                     if (istemciId != null) c.setRequestProperty("X-Istemci-Id", istemciId);
                     if (govde != null) {

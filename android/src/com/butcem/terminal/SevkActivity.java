@@ -32,7 +32,8 @@ import java.util.Map;
 
 /**
  * Depolar arası sevk: kendi deponuzdan başka depoya gönderilecek ürünleri okutun, miktarları düzeltin, kaydedin.
- * Kayıt Mikro'da depolar arası sevk fişi olarak oluşur (seri: deponun serisi).
+ * Sevk "yola çıkar": Mikro'ya hemen yazılmaz. Karşı depo malı okutup teslim alınca sevk fişi Mikro'ya yazılır
+ * (fark varsa merkez onayından sonra).
  * Bağlantı yokken ürünler cihazdaki listeden bulunur, fiş cihazda bekler ve bağlantı gelince Mikro'ya gönderilir.
  */
 public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
@@ -69,7 +70,7 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
         super.onCreate(b);
         api = new Api(this);
         yerel = Yerel.al(this);
-        setTitle("Depolar arası sevk");
+        setTitle("Sevk gönder");
 
         LinearLayout l = Ui.dikey(this);
         int p = Ui.dp(this, 14);
@@ -121,7 +122,7 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
         ozet = Ui.yazi(this, "", 14, true);
         l.addView(ozet, Ui.genis(this, 8));
 
-        kaydetDugmesi = Ui.dugme(this, "Sevki kaydet", true);
+        kaydetDugmesi = Ui.dugme(this, "Sevki gönder (yola çıkar)", true);
         kaydetDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onayla(); }
         });
@@ -323,9 +324,9 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
         final int cikis = depoNolari.get(cikisSecim.getSelectedItemPosition());
         final int giris = depoNolari.get(girisSecim.getSelectedItemPosition());
         if (cikis == giris) { hataGoster("Çıkış ve giriş deposu aynı olamaz."); return; }
-        new AlertDialog.Builder(this).setTitle("Sevki kaydet")
-                .setMessage(kalemler.size() + " ürün " + cikisSecim.getSelectedItem() + " deposundan " + girisSecim.getSelectedItem() + " deposuna gönderilecek. Mikro'ya kaydedilsin mi?")
-                .setPositiveButton("Kaydet", new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(this).setTitle("Sevki gönder")
+                .setMessage(kalemler.size() + " ürün " + cikisSecim.getSelectedItem() + " deposundan " + girisSecim.getSelectedItem() + " deposuna gönderilecek. Karşı depo teslim alınca Mikro'ya yazılır. Gönderilsin mi?")
+                .setPositiveButton("Gönder", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) { kaydet(cikis, giris); }
                 })
                 .setNegativeButton("Vazgeç", null).show();
@@ -352,7 +353,9 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
                         kalemler.clear();
                         listeyiGoster();
                         fotograflariGonder(evrakId[0], fotolar, ozetMetni);
-                        bilgi("Kaydedildi: sevk fişi " + r.optString("seri") + " " + r.optInt("sira") + ", " + r.optInt("satirSayisi") + " satır.");
+                        bilgi(r.optBoolean("yolda")
+                                ? "Sevk " + r.optInt("sira") + " yola çıktı (" + r.optInt("satirSayisi") + " ürün). Karşı depo teslim alınca Mikro'ya yazılır."
+                                : "Kaydedildi: sevk fişi " + r.optString("seri") + " " + r.optInt("sira") + ", " + r.optInt("satirSayisi") + " satır.");
                     } catch (Exception e) { hataGoster(e.getMessage()); }
                 }
                 @Override public void hata(int d, String m) {
@@ -361,7 +364,7 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
                         fotograflariGonder(evrakId[0], fotolar, ozetMetni);
                         kalemler.clear();
                         listeyiGoster();
-                        bilgi("Merkeze ulaşılamadı. Sevk cihazda kaydedildi; bağlantı gelince Mikro'ya gönderilecek. "
+                        bilgi("Merkeze ulaşılamadı. Sevk cihazda kaydedildi; bağlantı gelince merkeze gönderilecek. "
                                 + "Durumu üstteki satıra dokunarak görebilirsiniz.");
                         return;
                     }

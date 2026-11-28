@@ -31,16 +31,21 @@ public class AltMenuActivity extends Activity {
             { "odeme", "Verilen ödemeler", "📑", "odeme_liste" },
             { "sayim", "Kontrolsüz sayım", "🔢", "sayim_kontrolsuz" },
             { "sayim", "Kontrollü sayım", "✅", "sayim_kontrollu" },
+            { "sevk", "Sevk gönder", "🚚", "sevk_yeni" },
+            { "sevk", "Gelen sevkler (teslim al)", "📥", "sevk_gelen" },
+            { "sevk", "Gönderdiğim sevkler", "📤", "sevk_giden" },
     };
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         final String grup = getIntent().getStringExtra("grup");
-        boolean alis = "alis".equals(grup), siparis = "siparis".equals(grup), odeme = "odeme".equals(grup), sayim = "sayim".equals(grup);
-        setTitle(alis ? "Alış" : siparis ? "Siparişler" : odeme ? "Ödeme" : sayim ? "Sayım" : "Satış");
+        boolean alis = "alis".equals(grup), siparis = "siparis".equals(grup), odeme = "odeme".equals(grup), sayim = "sayim".equals(grup),
+                sevk = "sevk".equals(grup);
+        setTitle(alis ? "Alış" : siparis ? "Siparişler" : odeme ? "Ödeme" : sayim ? "Sayım" : sevk ? "Depolar arası sevk" : "Satış");
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        int renk = alis ? Color.rgb(230, 244, 238) : siparis ? Color.rgb(237, 233, 254) : odeme ? Color.rgb(254, 243, 199) : sayim ? Color.rgb(224, 242, 254) : Color.rgb(232, 240, 254);
+        int renk = alis ? Color.rgb(230, 244, 238) : siparis ? Color.rgb(237, 233, 254) : odeme ? Color.rgb(254, 243, 199) : sayim ? Color.rgb(224, 242, 254)
+                : sevk ? Color.rgb(255, 237, 213) : Color.rgb(232, 240, 254);
 
         LinearLayout l = Ui.dikey(this);
         int p = Ui.dp(this, 14);
@@ -75,6 +80,11 @@ public class AltMenuActivity extends Activity {
         if ("alis_planli".equals(a[3])) { startActivity(new Intent(this, PlanliIrsaliyeActivity.class)); return; }
         if ("alis_irs_liste".equals(a[3])) { startActivity(new Intent(this, IrsaliyeTalepListeActivity.class)); return; }
         if ("bekleyen".equals(a[3])) { startActivity(new Intent(this, BekleyenIrsaliyeActivity.class)); return; }
+        if ("sevk_yeni".equals(a[3])) { startActivity(new Intent(this, SevkActivity.class)); return; }
+        if ("sevk_gelen".equals(a[3]) || "sevk_giden".equals(a[3])) {
+            startActivity(new Intent(this, SevkTeslimActivity.class).putExtra("mod", a[3].substring(5)));
+            return;
+        }
         if ("sayim_kontrolsuz".equals(a[3])) { startActivity(new Intent(this, SayimActivity.class)); return; }
         if ("sayim_kontrollu".equals(a[3])) { startActivity(new Intent(this, KontrolluSayimActivity.class)); return; }
         if ("odeme_yeni".equals(a[3])) { startActivity(new Intent(this, OdemeActivity.class)); return; }

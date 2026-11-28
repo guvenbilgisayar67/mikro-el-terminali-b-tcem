@@ -7,6 +7,8 @@ type Yetki = { kod: string; ad: string };
 type Ajan = { id: number; ad: string; depoNo: number; aktif: boolean; sonGorulme: string | null };
 type Yazici = { id: number; ad: string; tur: string; dil: string; depoNo: number; ajanAdi: string };
 type Depo = { no: number; ad: string };
+type Ag = { depoNo: number; aralik: string; aciklama: string | null };
+type Konum = { ip: string; kontrol: boolean; depoNo: number | null; depoAdi: string | null };
 
 const ROLLER: Record<string, string> = { admin: "Yönetici (her şey)", merkez: "Merkez personeli (tüm depolar)", magaza: "Mağaza personeli (tek depo)" };
 const BOS = { id: 0, kullaniciAdi: "", adSoyad: "", rol: "merkez", depoNo: 1 as number | null, aktif: true, sifre: "", yetkiler: [] as string[] };
@@ -17,6 +19,11 @@ export default function Yonetim() {
   const yazicilar = useVeri<Yazici[]>("/api/etiket/yazicilar");
   const depolar = useVeri<Depo[]>("/api/depolar");
   const yetkiler = useVeri<Yetki[]>("/api/kullanicilar/yetkiler");
+  const aglarVeri = useVeri<Ag[]>("/api/kullanicilar/aglar");
+  const konum = useVeri<Konum>("/api/giris/konum");
+  const [aglar, setAglar] = useState<Ag[] | null>(null);
+  const agListe = aglar ?? aglarVeri.veri ?? [];
+  const agDegis = (i: number, a: Partial<Ag>) => setAglar(agListe.map((x, j) => (j === i ? { ...x, ...a } : x)));
   const yetkiAdi = (kod: string) => yetkiler.veri?.find((y) => y.kod === kod)?.ad ?? kod;
   const yetkiDegis = (kod: string, var_: boolean) =>
     setK({ ...k, yetkiler: var_ ? [...k.yetkiler, kod] : k.yetkiler.filter((x) => x !== kod) });
@@ -57,7 +64,14 @@ export default function Yonetim() {
           <Alan etiket="Kullanıcı tipi">
             <select value={k.rol} onChange={(e) => setK({ ...k, rol: e.target.value })}>{Object.entries(ROLLER).map(([r, a]) => <option key={r} value={r}>{a}</option>)}</select>
           </Alan>
-          {k.rol === "magaza" && <Alan etiket="Mağaza">{depoSecim(k.depoNo, (n) => setK({ ...k, depoNo: n }))}</Alan>}
+          {k.rol === "magaza" && (
+            <Alan etiket="Mağaza">
+              <select value={k.depoNo ?? ""} onChange={(e) => setK({ ...k, depoNo: e.target.value === "" ? null : +e.target.value })}>
+                <option value="">Cihazın ağından (IP) belirlensin</option>
+                {depolar.veri?.map((d) => <option key={d.no} value={d.no}>{d.no} · {d.ad}</option>)}
+              </select>
+            </Alan>
+          )}
           {k.rol !== "admin" && (
             <fieldset className="yetkiler">
               <legend>Yetkiler</legend>
@@ -82,7 +96,7 @@ export default function Yonetim() {
           <tbody>
             {kullanicilar.veri?.map((u) => (
               <tr key={u.id}>
-                <td>{u.kullaniciAdi}</td><td>{u.adSoyad}</td><td>{ROLLER[u.rol] ?? u.rol}</td><td>{u.depoNo ? depoAdi(u.depoNo) : ""}</td>
+                <td>{u.kullaniciAdi}</td><td>{u.adSoyad}</td><td>{ROLLER[u.rol] ?? u.rol}</td><td>{u.depoNo ? depoAdi(u.depoNo) : u.rol === "magaza" ? "Ağdan (IP)" : ""}</td>
                 <td className="yetki-ozet">{u.rol === "admin" ? "Hepsi" : u.yetkiler.map(yetkiAdi).join(", ")}</td>
                 <td>{u.aktif ? "Aktif" : "Pasif"}</td><td>{saat(u.sonGiris)}</td>
                 <td><button className="ikincil" onClick={() => setK({ ...u, sifre: "" })}>Düzenle</button></td>
@@ -90,6 +104,43 @@ export default function Yonetim() {
             ))}
           </tbody>
         </table>
+      </div>
+
+      <div className="blok">
+        <h2>Mağaza ağları (el terminali girişi)</h2>
+        <p className="not">
+          Her mağazanın VPN ağını yazın: <code>192.168.1.XX</code>, <code>192.168.1.0/24</code>, <code>192.168.1.10-192.168.1.50</code> ya da tek IP.
+          En az bir ağ tanımlanınca el terminali yalnız bu ağlardan girebilir ve hangi mağazada olduğu IP'sinden anlaşılır. Mağaza personeli
+          kendi mağazasının ağı dışından (panel dahil) giremez. Merkez ağını "Merkez" olarak ekleyin. Terminal başka ağa geçerse oturumu kapanır.
+          Panel girişiniz (yönetici / merkez) bu kontrolden etkilenmez.
+        </p>
+        {konum.veri && <p className="bilgi">Bu bilgisayarın sunucuya göründüğü IP: <b>{konum.veri.ip}</b>{konum.veri.kontrol ? ` · ${konum.veri.depoAdi ?? "tanımlı ağ değil"}` : ""}</p>}
+        <table>
+          <thead><tr><th>Mağaza</th><th>IP aralığı</th><th>Açıklama</th><th></th></tr></thead>
+          <tbody>
+            {agListe.length === 0 && <tr><td colSpan={4} className="bos">Ağ tanımlı değil: kontrol kapalı, terminal her ağdan girebilir.</td></tr>}
+            {agListe.map((a, i) => (
+              <tr key={i}>
+                <td>
+                  <select value={a.depoNo} onChange={(e) => agDegis(i, { depoNo: +e.target.value })}>
+                    <option value={0}>Merkez</option>
+                    {depolar.veri?.map((d) => <option key={d.no} value={d.no}>{d.no} · {d.ad}</option>)}
+                  </select>
+                </td>
+                <td><input value={a.aralik} placeholder="192.168.1.XX" onChange={(e) => agDegis(i, { aralik: e.target.value })} /></td>
+                <td><input value={a.aciklama ?? ""} onChange={(e) => agDegis(i, { aciklama: e.target.value })} /></td>
+                <td><button className="sil" title="Sil" onClick={() => setAglar(agListe.filter((_, j) => j !== i))}>×</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div className="kaydet">
+          <button className="ikincil" onClick={() => setAglar([...agListe, { depoNo: depolar.veri?.[0]?.no ?? 1, aralik: "", aciklama: "" }])}>+ Ağ ekle</button>
+          <button disabled={aglar == null} onClick={() => yap(async () => {
+            const r = await api.put<{ kayit: number; ip: string; depo: number | null }>("/api/kullanicilar/aglar", agListe.filter((a) => a.aralik.trim()));
+            setMesaj(`Kaydedildi: ${r.kayit} ağ.` + (r.kayit ? ` Bu bilgisayar (${r.ip}) ${r.depo == null ? "tanımlı bir ağda değil" : r.depo === 0 ? "merkez ağında" : depoAdi(r.depo) + " ağında"}.` : " Kontrol kapalı."));
+          }, () => { setAglar(null); aglarVeri.yenile(); konum.yenile(); })}>Ağları kaydet</button>
+        </div>
       </div>
 
       <div className="blok">

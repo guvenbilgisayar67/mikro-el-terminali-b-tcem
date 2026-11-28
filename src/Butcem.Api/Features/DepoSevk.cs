@@ -15,7 +15,11 @@ public static class DepoSevk
 
     public sealed record Istek(int CikisDepo, int GirisDepo, DateTime? Tarih, List<SatirIstek> Satirlar);
 
-    public sealed record Sonuc(string Seri, int Sira, int SatirSayisi, decimal Tutar);
+    public sealed record Sonuc(string Seri, int Sira, int SatirSayisi, decimal Tutar)
+    {
+        /// <summary>Sevk yola çıktı, Mikro'ya henüz yazılmadı (karşı depo teslim alınca yazılır). Seri SVK, sıra talep numarası.</summary>
+        public bool Yolda { get; init; }
+    }
 
     public sealed record Ozet(string Seri, int Sira, DateTime Tarih, int CikisDepo, int GirisDepo,
                               int SatirSayisi, decimal Miktar, decimal Tutar, DateTime Olusturma);
@@ -62,13 +66,14 @@ public static class DepoSevk
             return Results.Ok(satirlar);
         });
 
-        // Terminal çevrimdışıyken kaydettiği sevki bağlantı gelince X-Istemci-Id ile gönderir; tekrar gelirse ikinci fiş açılmaz.
-        g.MapPost("/", (Istek istek, HttpRequest req, ClaimsPrincipal user, MikroYazici yazici, Db db, IslemLogu log) =>
+        // Sevk yola çıkar: Mikro'ya yazılmaz, karşı depo teslim alınca yazılır (SevkTalepleri).
+        // Terminal çevrimdışıyken kaydettiği sevki bağlantı gelince X-Istemci-Id ile gönderir; tekrar gelirse ikinci sevk açılmaz.
+        g.MapPost("/", (Istek istek, HttpRequest req, ClaimsPrincipal user, Db db, IslemLogu log) =>
         {
             Dogrula(istek, user);
             return TekrarKoruma.Calistir(req, db, "sevk", user.Id(), () =>
             {
-                var sonuc = Kaydet(yazici, istek);
+                var sonuc = SevkTalepleri.Olustur(db, user, istek);
                 log.Yaz(user.Id(), "sevk", new { istek, sonuc });
                 return sonuc;
             });
