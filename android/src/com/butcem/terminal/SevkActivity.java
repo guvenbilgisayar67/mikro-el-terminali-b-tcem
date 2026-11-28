@@ -205,6 +205,7 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
     /** Ürün önce cihazdaki listede aranır (bağlantı gerekmez); maliyet fiyatı bağlantı varsa merkezden alınır. */
     private void okut(final String kod) {
         if (kod.length() == 0) return;
+        MiktarPenceresi.acikIseOnayla();
         barkod.setText("");
         Yerel.Urun y = yerel.urunBul(kod);
         if (y != null) {
@@ -232,11 +233,24 @@ public class SevkActivity extends Activity implements Kuyruk.Dinleyici {
         });
     }
 
+    /** Ürünü listeye alır ve miktarını sorar; vazgeçilirse yeni eklenen satır çıkarılır. */
     private Kalem ekle(String kod, String ad, String birim) {
         Kalem x = kalemler.get(kod);
-        if (x == null) { x = new Kalem(kod, ad, birim); kalemler.put(kod, x); }
-        x.miktar += 1;
-        bilgi(Ui.miktar(x.miktar) + " × " + x.ad);
+        final boolean yeni = x == null;
+        if (yeni) { x = new Kalem(kod, ad, birim); kalemler.put(kod, x); }
+        final Kalem k = x;
+        MiktarPenceresi.sor(this, k.ad, k.birim, k.miktar, null, new MiktarPenceresi.Sonuc() {
+            @Override public void ekle(double m) {
+                k.miktar += m;
+                bilgi("+" + Ui.miktar(m) + " " + k.birim + " · " + k.ad + " (toplam " + Ui.miktar(k.miktar) + ")");
+                listeyiGoster();
+            }
+            @Override public void vazgec() {
+                if (yeni && k.miktar == 0) kalemler.remove(k.kod);
+                listeyiGoster();
+            }
+            @Override public void barkod(String b) { okut(b); }
+        });
         listeyiGoster();
         return x;
     }

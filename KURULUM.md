@@ -319,6 +319,9 @@ olarak doğru çıkar.
      miktar ve fiyat değişir, satır silinir. Alışta fiyat son alış fiyatıdır (KDV hariç), satışta satış listesi
      fiyatıdır (KDV dahil). Bağlantı yoksa evrak cihazda bekler, gelince Mikro'ya **bir kez** yazılır
      (cari seçimi için bağlantı gerekir).
+   - **Miktar penceresi** (0.8.1): sevk, alış / satış faturası, irsaliye ve siparişte ürün okutulunca miktar sorulur
+     (varsayılan 1, yazıp Enter). Pencere açıkken sıradaki ürün okutulursa önceki yazılan miktarla eklenir.
+     Fiyat sorguda pencere yoktur; sayımda adet alanı zaten vardır.
    - Yeni evrak türü eklemek için `AltMenuActivity.java` içindeki listeye bir satır eklemek yeterlidir.
    - **Fiyat sorgu:** barkod okutulur → ürün adı, satış fiyatı, fiyat değişim tarihi, mağazaların stokları.
    - **Etiket:** **Listeye ekle** (ya da **Adet…**) ile etiket listesi oluşur; tasarım ve mağaza yazıcısı seçilip

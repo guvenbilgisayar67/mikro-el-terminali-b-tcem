@@ -308,6 +308,7 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
 
     private void okut(final String kod) {
         if (kod.length() == 0) return;
+        MiktarPenceresi.acikIseOnayla();
         barkod.setText("");
         if (!planli) {
             // Plansızda kaynak başlıktan gelir; ürün cihazdaki listeden de bulunabilir (çevrimdışı).
@@ -328,11 +329,24 @@ public class SiparisActivity extends Activity implements Kuyruk.Dinleyici {
         });
     }
 
-    private void arttir(Kalem yeni) {
-        Kalem x = kalemler.get(yeni.kod);
-        if (x == null) { x = yeni; x.miktar = 0; kalemler.put(x.kod, x); }
-        x.miktar += 1;
-        bilgi(Ui.miktar(x.miktar) + " × " + x.ad);
+    private void arttir(Kalem gelen) {
+        Kalem x = kalemler.get(gelen.kod);
+        final boolean yeni = x == null;
+        if (yeni) { x = gelen; x.miktar = 0; kalemler.put(x.kod, x); }
+        final Kalem k = x;
+        String ek = (k.oneri >= 0 ? "öneri " + Ui.miktar(k.oneri) : "") + (!Double.isNaN(k.stok) ? (k.oneri >= 0 ? " · " : "") + "stok " + Ui.miktar(k.stok) : "");
+        MiktarPenceresi.sor(this, k.ad, k.birim, k.miktar, ek.length() > 0 ? ek : null, new MiktarPenceresi.Sonuc() {
+            @Override public void ekle(double m) {
+                k.miktar += m;
+                bilgi("+" + Ui.miktar(m) + " " + k.birim + " · " + k.ad + " (toplam " + Ui.miktar(k.miktar) + ")");
+                listeyiGoster();
+            }
+            @Override public void vazgec() {
+                if (yeni && k.miktar == 0) kalemler.remove(k.kod);
+                listeyiGoster();
+            }
+            @Override public void barkod(String b) { okut(b); }
+        });
         listeyiGoster();
     }
 
