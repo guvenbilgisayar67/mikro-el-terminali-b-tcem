@@ -130,4 +130,54 @@ final class Ui {
         }
         return k;
     }
+
+    /**
+     * Ana menü kutusu (büyük): renkli degrade zemin, solda üstte yarı saydam çerçeve içinde beyaz simge (vektör),
+     * altta beyaz ad; sağ üstte isteğe bağlı kırmızı sayı rozeti.
+     */
+    static android.widget.FrameLayout buyukKaro(Context c, int simge, int renk1, int renk2, String ad, String rozet) {
+        android.widget.FrameLayout f = new android.widget.FrameLayout(c);
+        GradientDrawable z = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{renk1, renk2});
+        z.setCornerRadius(dp(c, 16));
+        f.setBackground(z);
+        f.setElevation(dp(c, 3));
+        f.setClickable(true);
+        f.setForeground(c.getDrawable(android.R.drawable.list_selector_background));
+        LinearLayout k = dikey(c);
+        int p = dp(c, 12);
+        k.setPadding(p, p, p, p);
+        android.widget.ImageView iv = new android.widget.ImageView(c);
+        iv.setImageResource(simge);
+        int ip = dp(c, 9);
+        iv.setPadding(ip, ip, ip, ip);
+        GradientDrawable ig = new GradientDrawable();
+        ig.setColor(Color.argb(51, 255, 255, 255));
+        ig.setStroke(dp(c, 1), Color.argb(89, 255, 255, 255));
+        ig.setCornerRadius(dp(c, 14));
+        iv.setBackground(ig);
+        k.addView(iv, new LinearLayout.LayoutParams(dp(c, 56), dp(c, 56)));
+        android.view.View bosluk = new android.view.View(c);
+        k.addView(bosluk, new LinearLayout.LayoutParams(1, 0, 1));
+        TextView t = yazi(c, ad, 16, true);
+        t.setTextColor(Color.WHITE);
+        t.setMaxLines(2);
+        k.addView(t);
+        f.addView(k, new android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT));
+        if (rozet != null && rozet.length() > 0) {
+            TextView r = yazi(c, rozet, 13, true);
+            r.setTextColor(Color.WHITE);
+            r.setGravity(Gravity.CENTER);
+            GradientDrawable rg = new GradientDrawable();
+            rg.setColor(Color.rgb(239, 68, 68));
+            rg.setStroke(dp(c, 2), Color.WHITE);
+            rg.setCornerRadius(dp(c, 12));
+            r.setBackground(rg);
+            r.setPadding(dp(c, 8), dp(c, 1), dp(c, 8), dp(c, 1));
+            android.widget.FrameLayout.LayoutParams rp = new android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, android.widget.FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+            rp.setMargins(0, dp(c, 10), dp(c, 10), 0);
+            f.addView(r, rp);
+        }
+        return f;
+    }
 }
