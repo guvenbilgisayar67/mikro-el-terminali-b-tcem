@@ -27,16 +27,18 @@ public class AltMenuActivity extends Activity {
             { "siparis", "Verilen siparişler", "📑", "siparis_liste" },
             { "odeme", "Ödeme yap", "💳", "odeme_yeni" },
             { "odeme", "Verilen ödemeler", "📑", "odeme_liste" },
+            { "sayim", "Kontrolsüz sayım", "🔢", "sayim_kontrolsuz" },
+            { "sayim", "Kontrollü sayım", "✅", "sayim_kontrollu" },
     };
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         final String grup = getIntent().getStringExtra("grup");
-        boolean alis = "alis".equals(grup), siparis = "siparis".equals(grup), odeme = "odeme".equals(grup);
-        setTitle(alis ? "Alış" : siparis ? "Siparişler" : odeme ? "Ödeme" : "Satış");
+        boolean alis = "alis".equals(grup), siparis = "siparis".equals(grup), odeme = "odeme".equals(grup), sayim = "sayim".equals(grup);
+        setTitle(alis ? "Alış" : siparis ? "Siparişler" : odeme ? "Ödeme" : sayim ? "Sayım" : "Satış");
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
-        int renk = alis ? Color.rgb(230, 244, 238) : siparis ? Color.rgb(237, 233, 254) : odeme ? Color.rgb(254, 243, 199) : Color.rgb(232, 240, 254);
+        int renk = alis ? Color.rgb(230, 244, 238) : siparis ? Color.rgb(237, 233, 254) : odeme ? Color.rgb(254, 243, 199) : sayim ? Color.rgb(224, 242, 254) : Color.rgb(232, 240, 254);
 
         LinearLayout l = Ui.dikey(this);
         int p = Ui.dp(this, 14);
@@ -69,6 +71,8 @@ public class AltMenuActivity extends Activity {
             return;
         }
         if ("bekleyen".equals(a[3])) { startActivity(new Intent(this, BekleyenIrsaliyeActivity.class)); return; }
+        if ("sayim_kontrolsuz".equals(a[3])) { startActivity(new Intent(this, SayimActivity.class)); return; }
+        if ("sayim_kontrollu".equals(a[3])) { startActivity(new Intent(this, KontrolluSayimActivity.class)); return; }
         if ("odeme_yeni".equals(a[3])) { startActivity(new Intent(this, OdemeActivity.class)); return; }
         if ("odeme_liste".equals(a[3])) { startActivity(new Intent(this, OdemeListeActivity.class)); return; }
         if ("siparis_liste".equals(a[3])) { startActivity(new Intent(this, SiparisListeActivity.class)); return; }

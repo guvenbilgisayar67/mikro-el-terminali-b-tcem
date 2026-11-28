@@ -129,7 +129,7 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
             @Override public void run() { startActivity(new Intent(MenuActivity.this, AnaActivity.class).putExtra("mod", "etiket")); }
         });
         if (api.yetkili("sayim")) kutu(R.drawable.ik_sayim, 0xFF0EA5E9, 0xFF0369A1, "Sayım", null, new Runnable() {
-            @Override public void run() { startActivity(new Intent(MenuActivity.this, SayimActivity.class)); }
+            @Override public void run() { altMenu("sayim"); }
         });
         kutu(R.drawable.ik_bekleyen, 0xFF64748B, 0xFF334155, "Bekleyen işlemler", bekleyen > 0 ? String.valueOf(bekleyen) : null, new Runnable() {
             @Override public void run() { Kuyruk.goster(MenuActivity.this); }

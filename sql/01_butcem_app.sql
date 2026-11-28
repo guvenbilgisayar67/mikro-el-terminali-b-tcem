@@ -265,3 +265,28 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OdemeTalepleri_Durum')
     CREATE INDEX IX_OdemeTalepleri_Durum ON dbo.OdemeTalepleri (Durum, Depo);
 GO
+
+/* v0.14: kontrollü sayım. Merkez ürün listesi hazırlayıp mağazalara atar; her mağaza için bir sayım açılır (AtamaId).
+   Kontrollü sayımda yalnız atanan ürünler okutulur, hepsine sayı girilmeden (yoksa 0) gönderilemez; onayda yalnız bu ürünler eşitlenir. */
+IF OBJECT_ID(N'dbo.SayimAtamalari') IS NULL
+CREATE TABLE dbo.SayimAtamalari (
+    Id          int IDENTITY(1,1) PRIMARY KEY,
+    Ad          nvarchar(100) NOT NULL,
+    Tarih       date NOT NULL,
+    OlusturanId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME()
+);
+GO
+IF OBJECT_ID(N'dbo.SayimAtamaUrunleri') IS NULL
+CREATE TABLE dbo.SayimAtamaUrunleri (
+    AtamaId   int NOT NULL REFERENCES dbo.SayimAtamalari(Id),
+    StokKodu  nvarchar(50) NOT NULL,
+    Barkod    nvarchar(100) NOT NULL,
+    UrunAdi   nvarchar(100) NOT NULL,
+    Birim     nvarchar(20) NOT NULL,
+    PRIMARY KEY (AtamaId, StokKodu)
+);
+GO
+IF COL_LENGTH(N'dbo.Sayimlar', N'AtamaId') IS NULL
+    ALTER TABLE dbo.Sayimlar ADD AtamaId int NULL;
+GO

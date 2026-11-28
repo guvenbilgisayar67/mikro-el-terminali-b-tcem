@@ -250,6 +250,21 @@ onaylayın. Fiş tutarı son alış fiyatıdır (Mikro giriş fişinde de böyle
 önerir, bu yalnız maliyet raporunu etkiler, stok miktarını etkilemez). Seriler `Sayim:GirisSerisi` /
 `Sayim:CikisSerisi` ayarıyla değiştirilebilir (varsayılan SYMG / SYMC).
 
+**Kontrolsüz ve kontrollü sayım (v0.14, terminal 0.11.0).** Terminalde Sayım kutusu iki seçenek açar:
+
+- **Kontrolsüz sayım:** yukarıdaki akış. Mağaza kendisine söylenen ürünleri sayar, istediği ürünü okutabilir.
+- **Kontrollü sayım:** merkez panelde Sayım → **Kontrollü sayım ata** sekmesinde sayıma bir ad verir, ürünleri
+  arayıp ekler (ya da Excel'den barkod / stok kodu sütununu yapıştırır), mağazaları işaretler ve "Mağazalara ata"ya
+  basar. Her mağaza için ayrı bir sayım açılır. Terminalde Sayım → Kontrollü sayım'da açık atamalar ilerlemesiyle
+  görünür. Mağaza **yalnız atanan ürünleri** sayabilir (listede olmayan barkod reddedilir, sunucu da kabul etmez).
+  Ekranda "Sayılmayan" ve "Sayılan" sekmeleri vardır; rafta olmayan ürün için **Yok (0)** basılır. Atanan ürünlerin
+  hepsine sayı (yoksa 0) girilmeden sayım merkeze gönderilemez, merkez de onaylayamaz; böylece merkeze tam liste
+  gelir. Patron onayında Mikro'ya yukarıdaki gibi sayım sonucu ve SYMG / SYMC fişleri yazılır ve **yalnız bu
+  ürünlerin** stoğu sayılan miktara eşitlenir (0 girilen ürünün stoğu sıfırlanır). Panelde atama listesinde her
+  mağazanın "sayılan / atanan" ilerlemesi ve durumu görünür. Kontrollü sayım bağlantı gerektirir (atanan liste
+  merkezdedir); kontrolsüz sayım çevrimdışı da çalışır. Güncellemede `sql/01_butcem_app.sql` yeniden çalıştırılmalı
+  (SayimAtamalari ve SayimAtamaUrunleri tabloları ile Sayimlar.AtamaId sütunu eklenir).
+
 ### 2e. Etiket tasarımı
 
 Panelde **Etiket tasarımı** (yetki: *Etiket tasarımı*; yönetici her zaman). Etiket değişikliği için program

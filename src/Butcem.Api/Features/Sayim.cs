@@ -22,7 +22,10 @@ public static class Sayim
 
     public sealed record Ozet(int Id, int DepoNo, DateTime Tarih, string Aciklama, byte Durum, int SatirSayisi, decimal Miktar,
                               int DuzeltilenSayisi, string Olusturan, DateTime OlusturmaZamani, DateTime? GonderimZamani,
-                              DateTime? OnayZamani, string? GirisFisi, string? CikisFisi);
+                              DateTime? OnayZamani, string? GirisFisi, string? CikisFisi, int? AtamaId, string? AtamaAd, int AtananSayisi)
+    {
+        public bool Kontrollu => AtamaId is not null;
+    }
 
     public sealed record Satir(string StokKodu, string Barkod, string UrunAdi, string Birim, decimal TerminalMiktar, decimal Miktar,
                                bool Duzeltildi, string SonOkutan, DateTime SonOkutmaZamani)
@@ -33,7 +36,18 @@ public static class Sayim
         public decimal? BirimMaliyet { get; init; }
     }
 
-    public sealed record Detay(Ozet Sayim, List<Satir> Satirlar);
+    public sealed record Detay(Ozet Sayim, List<Satir> Satirlar)
+    {
+        /// <summary>Kontrollü sayımda atanmış ama henüz sayı girilmemiş ürünler.</summary>
+        public List<AtamaUrunu> Sayilmayanlar { get; init; } = [];
+    }
+
+    public sealed record AtamaUrunu(string StokKodu, string Barkod, string UrunAdi, string Birim);
+    public sealed record AtamaIstek(string Ad, DateTime? Tarih, List<string> Urunler, List<int> Depolar);
+    public sealed record AtamaOzet(int Id, string Ad, DateTime Tarih, string Olusturan, DateTime Zaman, int UrunSayisi)
+    {
+        public List<Ozet> Sayimlar { get; init; } = [];
+    }
 
     public sealed record YeniIstek(int Depo, DateTime? Tarih, string? Aciklama);
     public sealed record OkutIstek(string Urun, decimal Miktar, Guid? IstemciId = null);
@@ -58,7 +72,66 @@ public static class Sayim
         {
             user.DepoYetkisi(depo);
             using var conn = db.App();
-            return Results.Ok(Liste(conn, depo, null, false).FirstOrDefault(s => s.Durum == Durumlar.Acik));
+            return Results.Ok(Liste(conn, depo, null, false).FirstOrDefault(s => s.Durum == Durumlar.Acik && !s.Kontrollu));
+        });
+
+        // Terminal: mağazanın açık kontrollü sayımları (merkezin atadıkları).
+        g.MapGet("/kontrollu", (int depo, ClaimsPrincipal user, Db db) =>
+        {
+            user.DepoYetkisi(depo);
+            using var conn = db.App();
+            return Results.Ok(Liste(conn, depo, null, false).Where(s => s.Kontrollu && s.Durum == Durumlar.Acik).ToList());
+        });
+
+        // Panel: kontrollü sayım ataması. Ürünler barkod / stok kodu listesi; her depo için ayrı sayım açılır.
+        g.MapPost("/atama", (AtamaIstek istek, ClaimsPrincipal user, Db db, IslemLogu log) =>
+        {
+            OnayYetkisi(user);
+            if (string.IsNullOrWhiteSpace(istek.Ad)) throw new IslemHatasi("Sayıma bir ad verin.");
+            if (istek.Urunler is not { Count: > 0 }) throw new IslemHatasi("En az bir ürün ekleyin.");
+            if (istek.Urunler.Count > 5000) throw new IslemHatasi("Bir atamada en fazla 5000 ürün olabilir.");
+            if (istek.Depolar is not { Count: > 0 }) throw new IslemHatasi("En az bir mağaza seçin.");
+            var tarih = (istek.Tarih ?? DateTime.Today).Date;
+            if (tarih > DateTime.Today) throw new IslemHatasi("İleri tarihli sayım açılamaz.");
+            using var mikro = db.Mikro();
+            var urunler = new Dictionary<string, AtamaUrunu>();
+            foreach (var u in istek.Urunler.Select(x => x.Trim()).Where(x => x.Length > 0).Distinct())
+            {
+                var st = MikroEvrak.Stok(mikro, null, u);
+                urunler.TryAdd(st.Kod, new AtamaUrunu(st.Kod, u == st.Kod ? Barkod(mikro, st.Kod) : u, st.Ad.Trim(), st.Birim ?? ""));
+            }
+            var depolar = istek.Depolar.Distinct().ToList();
+            var gecerli = mikro.Query<int>("SELECT dep_no FROM DEPOLAR WITH (NOLOCK) WHERE dep_no IN @depolar", new { depolar }).ToHashSet();
+            if (depolar.FirstOrDefault(d => !gecerli.Contains(d)) is var yok and not 0) throw new IslemHatasi($"Depo bulunamadı: {yok}");
+            using var conn = db.App();
+            using var tx = conn.BeginTransaction();
+            var atamaId = conn.ExecuteScalar<int>("INSERT INTO SayimAtamalari (Ad, Tarih, OlusturanId) OUTPUT INSERTED.Id VALUES (@ad, @tarih, @k)",
+                new { ad = MikroEvrak.Kes(istek.Ad.Trim(), 100), tarih, k = user.Id() }, tx);
+            conn.Execute("INSERT INTO SayimAtamaUrunleri (AtamaId, StokKodu, Barkod, UrunAdi, Birim) VALUES (@atamaId, @StokKodu, @Barkod, @UrunAdi, @Birim)",
+                urunler.Values.Select(u => new { atamaId, u.StokKodu, Barkod = MikroEvrak.Kes(u.Barkod, 100), UrunAdi = MikroEvrak.Kes(u.UrunAdi, 100), u.Birim }), tx);
+            foreach (var d in depolar)
+                conn.Execute("INSERT INTO Sayimlar (DepoNo, Tarih, Aciklama, Durum, OlusturanId, AtamaId) VALUES (@d, @tarih, @ad, 0, @k, @atamaId)",
+                    new { d, tarih, ad = MikroEvrak.Kes(istek.Ad.Trim(), 200), k = user.Id(), atamaId }, tx);
+            tx.Commit();
+            log.Yaz(user.Id(), "sayim_atama", new { atamaId, istek.Ad, urun = urunler.Count, depolar });
+            return Results.Ok(new { Id = atamaId, UrunSayisi = urunler.Count, SayimSayisi = depolar.Count });
+        });
+
+        // Panel: atamalar ve her mağazanın ilerlemesi (son 60 gün ya da açık olanlar).
+        g.MapGet("/atama", (ClaimsPrincipal user, Db db) =>
+        {
+            using var conn = db.App();
+            var atamalar = conn.Query<AtamaOzet>("""
+                SELECT a.Id, a.Ad, a.Tarih, ISNULL(k.AdSoyad, '') AS Olusturan, a.Zaman,
+                       (SELECT COUNT(*) FROM SayimAtamaUrunleri u WHERE u.AtamaId = a.Id) AS UrunSayisi
+                FROM SayimAtamalari a LEFT JOIN Kullanicilar k ON k.Id = a.OlusturanId
+                WHERE a.Zaman >= DATEADD(day, -60, SYSDATETIME())
+                   OR EXISTS (SELECT 1 FROM Sayimlar s WHERE s.AtamaId = a.Id AND s.Durum IN (0, 1, 4))
+                ORDER BY a.Id DESC
+                """).ToList();
+            if (atamalar.Count == 0) return Results.Ok(atamalar);
+            var sayimlar = Liste(conn, user.MagazaKullanicisi() ? user.Depo() : null, null, true).Where(s => s.Kontrollu).ToLookup(s => s.AtamaId!.Value);
+            return Results.Ok(atamalar.Select(a => a with { Sayimlar = sayimlar[a.Id].OrderBy(s => s.DepoNo).ToList() }));
         });
 
         g.MapPost("/", (YeniIstek istek, ClaimsPrincipal user, Db db) =>
@@ -71,7 +144,7 @@ public static class Sayim
                 throw new IslemHatasi($"Depo bulunamadı: {istek.Depo}");
             using var conn = db.App();
             // Aynı depoda açık sayım varsa yenisi açılmaz; terminaller ve bilgisayar aynı sayıma okutur.
-            var acik = Liste(conn, istek.Depo, null, false).FirstOrDefault(s => s.Durum == Durumlar.Acik);
+            var acik = Liste(conn, istek.Depo, null, false).FirstOrDefault(s => s.Durum == Durumlar.Acik && !s.Kontrollu);
             if (acik is not null) return Results.Ok(acik);
             var id = conn.ExecuteScalar<int>("""
                 INSERT INTO Sayimlar (DepoNo, Tarih, Aciklama, Durum, OlusturanId) OUTPUT INSERTED.Id
@@ -95,7 +168,7 @@ public static class Sayim
                     satirlar = Farklar(mikro, null, s.DepoNo, s.Tarih, satirlar);
                 }
             }
-            return Results.Ok(new Detay(s, satirlar));
+            return Results.Ok(new Detay(s, satirlar) { Sayilmayanlar = Sayilmayanlar(conn, s) });
         });
 
         // Okutma: miktar sayılana EKLENİR (aynı ürün iki rafta sayılabilir). Yalnız açık sayımda.
@@ -105,7 +178,7 @@ public static class Sayim
             var s = Bul(conn, id, user);
             if (s.Durum != Durumlar.Acik) throw new IslemHatasi("Bu sayım kapatılmış; okutma yapılamaz.");
             using var mikro = db.Mikro();
-            return Results.Ok(Okut(conn, mikro, id, user.Id(), istek));
+            return Results.Ok(Okut(conn, mikro, s, user.Id(), istek));
         });
 
         // Terminalin çevrimdışı biriktirdiği okutmalar. Her okutmanın terminalde üretilen kimliği vardır; bağlantı koptuğu için
@@ -119,7 +192,7 @@ public static class Sayim
             using var mikro = db.Mikro();
             return Results.Ok(istekler.Select(i =>
             {
-                try { return new TopluSonuc(i.IstemciId, true, null, Okut(conn, mikro, id, user.Id(), i)); }
+                try { return new TopluSonuc(i.IstemciId, true, null, Okut(conn, mikro, s, user.Id(), i)); }
                 catch (IslemHatasi ex) { return new TopluSonuc(i.IstemciId, false, ex.Message, null); }
             }).ToList());
         });
@@ -148,6 +221,7 @@ public static class Sayim
             if (s.Durum is not (Durumlar.Acik or Durumlar.Gonderildi)) throw new IslemHatasi("Onaylanmış ya da iptal edilmiş sayım değiştirilemez.");
             using var mikro = db.Mikro();
             var stok = MikroEvrak.Stok(mikro, null, istek.Urun);
+            if (s.Kontrollu && !Atanmis(conn, s, stok.Kod)) throw new IslemHatasi($"{stok.Ad} bu kontrollü sayımın listesinde yok.");
             if (istek.Miktar is null)
                 conn.Execute("DELETE FROM SayimSatirlari WHERE SayimId = @id AND StokKodu = @kod", new { id, kod = stok.Kod });
             else
@@ -167,9 +241,10 @@ public static class Sayim
         g.MapPost("/{id:int}/gonder", (int id, ClaimsPrincipal user, Db db, IslemLogu log) =>
         {
             using var conn = db.App();
-            Bul(conn, id, user);
+            var sy = Bul(conn, id, user);
             if (conn.ExecuteScalar<int>("SELECT COUNT(*) FROM SayimSatirlari WHERE SayimId = @id", new { id }) == 0)
                 throw new IslemHatasi("Sayımda hiç ürün yok.");
+            TamListe(conn, sy);
             DurumDegistir(conn, id, Durumlar.Acik, Durumlar.Gonderildi, "GonderenId = @k, GonderimZamani = SYSDATETIME()", user.Id());
             log.Yaz(user.Id(), "sayim_gonder", new { id });
             return Results.NoContent();
@@ -205,6 +280,7 @@ public static class Sayim
             var s = Bul(conn, id, user);
             var satirlar = Satirlar(conn, id);
             if (satirlar.Count == 0) throw new IslemHatasi("Sayımda hiç ürün yok.");
+            TamListe(conn, s);
             // Aynı sayım iki kez işlenmesin: önce "işleniyor"a alınır.
             DurumDegistir(conn, id, s.Durum is Durumlar.Acik or Durumlar.Gonderildi ? s.Durum : byte.MaxValue, Durumlar.Isleniyor, "", user.Id());
             try
@@ -227,10 +303,16 @@ public static class Sayim
         });
     }
 
-    private static OkutSonuc Okut(IDbConnection conn, IDbConnection mikro, int id, int kullanici, OkutIstek istek)
+    /// <summary>
+    /// Kontrollü sayımda yalnız atanan ürün okutulur ve 0 girilebilir ("rafta yok": satır 0 ile oluşur, ürün sayılmış olur).
+    /// </summary>
+    private static OkutSonuc Okut(IDbConnection conn, IDbConnection mikro, Ozet sayim, int kullanici, OkutIstek istek)
     {
-        if (istek.Miktar == 0 || Math.Abs(istek.Miktar) > 100000) throw new IslemHatasi("Geçerli bir miktar girin.");
+        var id = sayim.Id;
+        if ((istek.Miktar == 0 && !sayim.Kontrollu) || Math.Abs(istek.Miktar) > 100000) throw new IslemHatasi("Geçerli bir miktar girin.");
         var stok = MikroEvrak.Stok(mikro, null, istek.Urun);
+        if (sayim.Kontrollu && !Atanmis(conn, sayim, stok.Kod))
+            throw new IslemHatasi($"{stok.Ad} bu sayımda yok. Yalnız merkezin atadığı ürünler sayılabilir.");
         if (istek.IstemciId is { } ist && conn.ExecuteScalar<int>("SELECT COUNT(*) FROM SayimGirisleri WHERE IstemciId = @ist", new { ist }) > 0)
             return new OkutSonuc(stok.Kod, stok.Ad, stok.Birim,
                 conn.ExecuteScalar<decimal>("SELECT Miktar FROM SayimSatirlari WHERE SayimId = @id AND StokKodu = @kod", new { id, kod = stok.Kod }));
@@ -255,6 +337,25 @@ public static class Sayim
         return new OkutSonuc(stok.Kod, stok.Ad, stok.Birim, yeni);
     }
 
+    private static bool Atanmis(IDbConnection conn, Ozet sayim, string kod) =>
+        conn.ExecuteScalar<int>("SELECT COUNT(*) FROM SayimAtamaUrunleri WHERE AtamaId = @a AND StokKodu = @kod", new { a = sayim.AtamaId, kod }) > 0;
+
+    private static List<AtamaUrunu> Sayilmayanlar(IDbConnection conn, Ozet sayim) => sayim.AtamaId is null ? [] :
+        conn.Query<AtamaUrunu>("""
+            SELECT u.StokKodu, u.Barkod, u.UrunAdi, u.Birim FROM SayimAtamaUrunleri u
+            WHERE u.AtamaId = @a AND NOT EXISTS (SELECT 1 FROM SayimSatirlari t WHERE t.SayimId = @id AND t.StokKodu = u.StokKodu)
+            ORDER BY u.UrunAdi
+            """, new { a = sayim.AtamaId, id = sayim.Id }).ToList();
+
+    /// <summary>Kontrollü sayım tam liste olmalı: atanan her ürüne sayı (yoksa 0) girilmiş olmalı.</summary>
+    private static void TamListe(IDbConnection conn, Ozet sayim)
+    {
+        var eksik = Sayilmayanlar(conn, sayim);
+        if (eksik.Count > 0)
+            throw new IslemHatasi($"{eksik.Count} ürün sayılmadı (rafta yoksa 0 girin): " + string.Join(", ", eksik.Take(5).Select(e => e.UrunAdi))
+                                  + (eksik.Count > 5 ? "…" : ""));
+    }
+
     private static void OnayYetkisi(ClaimsPrincipal user)
     {
         if (!user.HasClaim(Yetkiler.YetkiClaim, Yetkiler.SayimOnay))
@@ -275,8 +376,11 @@ public static class Sayim
         SELECT s.Id, s.DepoNo, s.Tarih, ISNULL(s.Aciklama, '') AS Aciklama, s.Durum,
                COUNT(t.StokKodu) AS SatirSayisi, ISNULL(SUM(t.Miktar), 0) AS Miktar,
                SUM(CASE WHEN t.Miktar <> t.TerminalMiktar THEN 1 ELSE 0 END) AS DuzeltilenSayisi,
-               ISNULL(MIN(k.AdSoyad), '') AS Olusturan, s.OlusturmaZamani, s.GonderimZamani, s.OnayZamani, s.GirisFisi, s.CikisFisi
+               ISNULL(MIN(k.AdSoyad), '') AS Olusturan, s.OlusturmaZamani, s.GonderimZamani, s.OnayZamani, s.GirisFisi, s.CikisFisi,
+               s.AtamaId, MIN(a.Ad) AS AtamaAd,
+               ISNULL((SELECT COUNT(*) FROM SayimAtamaUrunleri u WHERE u.AtamaId = s.AtamaId), 0) AS AtananSayisi
         FROM Sayimlar s
+        LEFT JOIN SayimAtamalari a ON a.Id = s.AtamaId
         LEFT JOIN SayimSatirlari t ON t.SayimId = s.Id
         LEFT JOIN Kullanicilar k ON k.Id = s.OlusturanId
         """;
@@ -286,7 +390,7 @@ public static class Sayim
             {OzetSql}
             WHERE (@depo IS NULL OR s.DepoNo = @depo) AND (@id IS NULL OR s.Id = @id)
               AND (@hepsi = 1 OR s.Durum IN (0, 1, 4) OR s.OlusturmaZamani >= DATEADD(day, -60, SYSDATETIME()))
-            GROUP BY s.Id, s.DepoNo, s.Tarih, s.Aciklama, s.Durum, s.OlusturmaZamani, s.GonderimZamani, s.OnayZamani, s.GirisFisi, s.CikisFisi
+            GROUP BY s.Id, s.DepoNo, s.Tarih, s.Aciklama, s.Durum, s.OlusturmaZamani, s.GonderimZamani, s.OnayZamani, s.GirisFisi, s.CikisFisi, s.AtamaId
             ORDER BY CASE WHEN s.Durum IN (0, 1) THEN 0 ELSE 1 END, s.Id DESC
             """, new { depo, id, hepsi }).ToList();
 
