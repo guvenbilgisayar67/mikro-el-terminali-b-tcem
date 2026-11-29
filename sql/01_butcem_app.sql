@@ -379,3 +379,22 @@ CREATE TABLE dbo.MagazaAglari (
     Aciklama nvarchar(100) NULL
 );
 GO
+
+-- El terminali eşleştirme: cihaz ilk bağlandığında 'bekliyor' kaydolur, merkez panelden onaylar ya da engeller.
+-- En az bir cihaz onaylıysa yalnız onaylı cihazdan terminal girişi yapılır.
+IF OBJECT_ID(N'dbo.Cihazlar') IS NULL
+CREATE TABLE dbo.Cihazlar (
+    Id           int IDENTITY(1,1) PRIMARY KEY,
+    CihazId      nvarchar(64) NOT NULL UNIQUE,         -- uygulamanın ürettiği kimlik
+    Kod          nvarchar(9) NOT NULL,                 -- ekranda görünen eşleştirme kodu (1234-5678)
+    Model        nvarchar(100) NOT NULL DEFAULT N'',
+    Ad           nvarchar(60) NULL,                    -- merkezin verdiği ad (SOLAK-T1)
+    Durum        nvarchar(10) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, onayli, engelli
+    IlkGorulme   datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    SonGorulme   datetime2 NULL,
+    SonIp        nvarchar(45) NULL,
+    SonKullanici nvarchar(50) NULL,
+    OnaylayanId  int NULL,
+    OnayZamani   datetime2 NULL
+);
+GO

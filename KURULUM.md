@@ -280,6 +280,17 @@ Panel › Yönetim › **Mağaza ağları**: her mağazanın VPN ağını yazın
 cihazı tüm mağazaları tek IP'ye çeviriyorsa (NAT) mağazalar ayırt edilemez; VPN'de mağaza IP'leri olduğu gibi
 geçmelidir. Ağ eklemeden önce bir terminalin giriş ekranındaki IP'yi kontrol edin.
 
+### 2c-5. Cihaz eşleştirme (terminal 0.13.1)
+
+Panel › Yönetim › **Cihazlar**. Terminal uygulaması ilk açıldığında cihaz burada "onay bekliyor" olarak çıkar,
+terminalin giriş ekranında bir eşleştirme kodu (ör. 2528-8519) yazar. Kodu karşılaştırın, cihaza ad verin
+(SOLAK-T1 gibi) ve **Onayla**'ya basın. İlk cihaz onaylandığı andan itibaren yalnız onaylı cihazlar terminal girişi
+yapabilir: APK'yı kendi telefonuna kuran kişi Wi-Fi'ye bağlansa da giremez. Engellenen ya da onayı kaldırılan cihazın
+oturumu en geç 30 saniyede kapanır. Eski terminal sürümleri (0.13.0 öncesi) kontrol açıkken giremez; önce tüm
+terminallere yeni APK'yı kurup onaylayın. Uygulama silinip yeniden kurulursa cihaz yeniden onay ister.
+Not: Kontrol el terminali uygulaması içindir. Panel (tarayıcı) girişinde mağaza personeli için ağ kontrolü
+(2c-4) geçerlidir.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde

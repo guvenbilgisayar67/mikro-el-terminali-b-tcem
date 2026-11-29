@@ -8,6 +8,9 @@ type Ajan = { id: number; ad: string; depoNo: number; aktif: boolean; sonGorulme
 type Yazici = { id: number; ad: string; tur: string; dil: string; depoNo: number; ajanAdi: string };
 type Depo = { no: number; ad: string };
 type Ag = { depoNo: number; aralik: string; aciklama: string | null };
+type Cihaz = { id: number; cihazId: string; kod: string; model: string; ad: string | null; durum: "bekliyor" | "onayli" | "engelli";
+  ilkGorulme: string; sonGorulme: string | null; sonIp: string | null; sonKullanici: string | null; onaylayan: string | null; onayZamani: string | null };
+const CIHAZ_DURUM = { bekliyor: "⏳ Onay bekliyor", onayli: "✓ Onaylı", engelli: "✕ Engelli" };
 type Konum = { ip: string; kontrol: boolean; depoNo: number | null; depoAdi: string | null };
 
 const ROLLER: Record<string, string> = { admin: "Yönetici (her şey)", merkez: "Merkez personeli (tüm depolar)", magaza: "Mağaza personeli (tek depo)" };
@@ -21,6 +24,11 @@ export default function Yonetim() {
   const yetkiler = useVeri<Yetki[]>("/api/kullanicilar/yetkiler");
   const aglarVeri = useVeri<Ag[]>("/api/kullanicilar/aglar");
   const konum = useVeri<Konum>("/api/giris/konum");
+  const cihazlar = useVeri<Cihaz[]>("/api/kullanicilar/cihazlar");
+  const [cihazAd, setCihazAd] = useState<Record<number, string>>({});
+  const cihazKaydet = (c: Cihaz, durum: Cihaz["durum"]) =>
+    yap(() => api.put(`/api/kullanicilar/cihazlar/${c.id}`, { ad: cihazAd[c.id] ?? c.ad ?? "", durum }), () => cihazlar.yenile());
+  const onayliVar = !!cihazlar.veri?.some((c) => c.durum === "onayli");
   const [aglar, setAglar] = useState<Ag[] | null>(null);
   const agListe = aglar ?? aglarVeri.veri ?? [];
   const agDegis = (i: number, a: Partial<Ag>) => setAglar(agListe.map((x, j) => (j === i ? { ...x, ...a } : x)));
@@ -141,6 +149,39 @@ export default function Yonetim() {
             setMesaj(`Kaydedildi: ${r.kayit} ağ.` + (r.kayit ? ` Bu bilgisayar (${r.ip}) ${r.depo == null ? "tanımlı bir ağda değil" : r.depo === 0 ? "merkez ağında" : depoAdi(r.depo) + " ağında"}.` : " Kontrol kapalı."));
           }, () => { setAglar(null); aglarVeri.yenile(); konum.yenile(); })}>Ağları kaydet</button>
         </div>
+      </div>
+
+      <div className="blok">
+        <h2>Cihazlar (el terminali eşleştirme)</h2>
+        <p className="not">
+          Terminal uygulaması ilk açıldığında burada <b>onay bekliyor</b> olarak görünür; giriş ekranında bir eşleştirme kodu yazar.
+          Kodu karşılaştırıp cihaza bir ad verin ve onaylayın. <b>İlk cihazı onayladığınız andan itibaren</b> yalnız onaylı cihazlar girebilir;
+          APK'yı başka bir telefona kuran kişi giriş yapamaz. Engellenen ya da onayı kaldırılan cihazın oturumu en geç 30 saniyede kapanır.
+          Uygulama silinip yeniden kurulursa cihaz yeniden onay ister.
+        </p>
+        {!onayliVar && !!cihazlar.veri?.length && <div className="uyari">Henüz onaylı cihaz yok: kontrol kapalı, her cihaz girebiliyor. Terminallerinizi onaylayınca kontrol açılır.</div>}
+        <table>
+          <thead><tr><th>Kod</th><th>Ad</th><th>Model</th><th>Son görülme</th><th>Durum</th><th></th></tr></thead>
+          <tbody>
+            {cihazlar.veri?.length === 0 && <tr><td colSpan={6} className="bos">Henüz cihaz bağlanmadı. Terminalde uygulamayı açınca burada görünür.</td></tr>}
+            {cihazlar.veri?.map((c) => (
+              <tr key={c.id} className={c.durum === "bekliyor" ? "irs-eksik" : c.durum === "engelli" ? "irs-fazla" : ""}>
+                <td><b>{c.kod}</b></td>
+                <td><input className="kisa" placeholder="örn. SOLAK-T1" value={cihazAd[c.id] ?? c.ad ?? ""} onChange={(e) => setCihazAd({ ...cihazAd, [c.id]: e.target.value })} /></td>
+                <td>{c.model}</td>
+                <td>{saat(c.sonGorulme)}<br /><small className="not">{c.sonIp}{c.sonKullanici ? ` · ${c.sonKullanici}` : ""}</small></td>
+                <td>{CIHAZ_DURUM[c.durum]}{c.onaylayan && <small className="not"><br />{c.onaylayan}, {saat(c.onayZamani)}</small>}</td>
+                <td>
+                  {c.durum !== "onayli" && <button onClick={() => cihazKaydet(c, "onayli")}>Onayla</button>}{" "}
+                  {c.durum === "onayli" && cihazAd[c.id] != null && <button className="ikincil" onClick={() => cihazKaydet(c, "onayli")}>Adı kaydet</button>}{" "}
+                  {c.durum !== "engelli" && <button className="ikincil" onClick={() => window.confirm(`${c.ad ?? c.kod} engellensin mi? Oturumu kapanır.`) && cihazKaydet(c, "engelli")}>Engelle</button>}{" "}
+                  <button className="sil" title="Listeden sil (yeniden bağlanırsa onay bekler)" onClick={() => window.confirm("Cihaz listeden silinsin mi?") &&
+                    yap(() => api.del(`/api/kullanicilar/cihazlar/${c.id}`), () => cihazlar.yenile())}>×</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
 
       <div className="blok">

@@ -122,14 +122,25 @@ public class GirisActivity extends Activity {
                     JSONObject o = new JSONObject(govde);
                     String ip = o.optString("ip");
                     agIzinsiz = false;
-                    if (!o.optBoolean("kontrol")) { konum.setText(""); return; }
+                    // Cihaz eşleştirme: merkez onaylamadıysa kod gösterilir, giriş yapılamaz.
+                    JSONObject c = o.optJSONObject("cihaz");
+                    if (c != null && !c.optBoolean("izinli")) {
+                        agIzinsiz = true;
+                        konum.setTextColor(Ui.HATA);
+                        konum.setText("engelli".equals(c.optString("durum")) ? "Bu cihaz merkez tarafından engellendi."
+                                : "Bu cihaz merkezde onaylı değil\nEşleştirme kodu: " + c.optString("kod")
+                                + "\nMerkez, panelde Yönetim › Cihazlar'dan bu kodu onaylamalı.");
+                        return;
+                    }
+                    String cihazAdi = c != null && !c.isNull("ad") && c.optString("ad").length() > 0 ? " · " + c.optString("ad") : "";
+                    if (!o.optBoolean("kontrol")) { konum.setTextColor(Ui.SOLUK); konum.setText(cihazAdi.length() > 0 ? "📱" + cihazAdi : ""); return; }
                     if (o.isNull("depoNo")) {
                         agIzinsiz = true;
                         konum.setTextColor(Ui.HATA);
                         konum.setText("Bu ağ tanımlı değil (" + ip + ")\nGiriş yapılamaz. Merkez bu ağı mağazaya eklemeli.");
                     } else {
                         konum.setTextColor(Ui.VURGU);
-                        konum.setText("📍 " + o.optString("depoAdi") + "\n" + ip);
+                        konum.setText("📍 " + o.optString("depoAdi") + "\n" + ip + cihazAdi);
                     }
                 } catch (Exception e) { konum.setText(""); }
             }

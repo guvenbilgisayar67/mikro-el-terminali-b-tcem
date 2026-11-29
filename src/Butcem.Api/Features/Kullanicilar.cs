@@ -14,6 +14,7 @@ public static class Kullanicilar
     public sealed record Kullanici(int Id, string KullaniciAdi, string AdSoyad, string Rol, int? DepoNo, bool Aktif, DateTime? SonGiris, string[] Yetkiler);
     public sealed record KullaniciKaydi(string KullaniciAdi, string AdSoyad, string Rol, int? DepoNo, bool Aktif, string? Sifre, string[]? Yetkiler);
     public sealed record SifreDegistir(string EskiSifre, string YeniSifre);
+    public sealed record CihazKaydi(string? Ad, string Durum);
 
     private sealed record Kayit(int Id, string KullaniciAdi, string SifreHash, string AdSoyad, string Rol, int? DepoNo, bool Aktif, string? Yetkiler);
     private sealed record Liste(int Id, string KullaniciAdi, string AdSoyad, string Rol, int? DepoNo, bool Aktif, DateTime? SonGiris, string? Yetkiler);
@@ -25,7 +26,14 @@ public static class Kullanicilar
         {
             var ip = http.Connection.RemoteIpAddress;
             var (acik, depo) = MagazaAglari.Bul(db, onbellek, ip);
-            return Results.Ok(new { ip = MagazaAglari.Yazi(ip), kontrol = acik, depoNo = depo, depoAdi = depo is null ? null : DepoAdi(db, depo.Value) });
+            // Terminal: cihazı kaydeder, eşleştirme durumunu ve kodunu döner.
+            var cihazId = Cihazlar.Kimlik(http.Request);
+            var cihaz = cihazId is null ? null : Cihazlar.Kaydet(db, onbellek, http.Request, cihazId, null);
+            return Results.Ok(new
+            {
+                ip = MagazaAglari.Yazi(ip), kontrol = acik, depoNo = depo, depoAdi = depo is null ? null : DepoAdi(db, depo.Value),
+                cihaz = cihaz is null ? null : new { cihaz.Durum, cihaz.Kod, cihaz.Ad, cihaz.Kontrol, cihaz.Izinli },
+            });
         })
         .AllowAnonymous()
         .WithTags("Giriş");
@@ -42,8 +50,22 @@ public static class Kullanicilar
                 return Results.Unauthorized();
             }
             // Mağaza ağı kontrolü (MagazaAglari): terminal ve mağaza kullanıcısı yalnız tanımlı ağdan girer, mağaza IP'den bulunur.
-            var terminal = http.Request.Headers["X-Cihaz"].ToString() == "terminal";
+            var terminal = Cihazlar.TerminalMi(http.Request);
             var ip = http.Connection.RemoteIpAddress;
+            // Cihaz eşleştirme: terminal yalnız merkezin onayladığı cihazdan girer (Yönetim › Cihazlar).
+            var cihazId = terminal ? Cihazlar.Kimlik(http.Request) : null;
+            if (terminal)
+            {
+                var c = cihazId is null ? null : Cihazlar.Kaydet(db, onbellek, http.Request, cihazId, k.KullaniciAdi);
+                if (c is null ? !Cihazlar.Izinli(db, onbellek, null) : !c.Izinli)
+                {
+                    log.Yaz(k.Id, "giris_cihaz_red", new { cihazId, durum = c?.Durum });
+                    throw new IslemHatasi(c is null
+                        ? "Bu uygulama sürümü cihaz eşleştirmeyi desteklemiyor; terminale yeni sürümü kurun."
+                        : c.Durum == "engelli" ? "Bu cihaz merkez tarafından engellendi."
+                        : $"Bu cihaz merkezde onaylı değil. Eşleştirme kodu: {c.Kod}. Merkez, panelde Yönetim › Cihazlar'dan onaylamalı.");
+                }
+            }
             int? konum = null;
             if (terminal || k.Rol == Roller.Magaza)
             {
@@ -70,7 +92,7 @@ public static class Kullanicilar
                 throw new IslemHatasi("Bu kullanıcının mağazası cihazın ağından belirlenir; önce panelde mağaza ağlarını tanımlayın.");
             conn.Execute("UPDATE Kullanicilar SET SonGiris = SYSDATETIME() WHERE Id = @Id", new { k.Id });
             log.Yaz(k.Id, "giris", new { ip = MagazaAglari.Yazi(ip), konum, terminal });
-            return Results.Ok(new GirisCevabi(tokens.Uret(k.Id, k.KullaniciAdi, konum, terminal), k.AdSoyad, k.Rol, depo, Yetkiler.Coz(k.Rol, k.Yetkiler)));
+            return Results.Ok(new GirisCevabi(tokens.Uret(k.Id, k.KullaniciAdi, konum, terminal, cihazId), k.AdSoyad, k.Rol, depo, Yetkiler.Coz(k.Rol, k.Yetkiler)));
         })
         .AllowAnonymous()
         .WithTags("Giriş");
@@ -128,6 +150,32 @@ public static class Kullanicilar
             log.Yaz(user.Id(), "magaza_aglari", aglar);
             var (_, benim) = MagazaAglari.Bul(db, onbellek, http.Connection.RemoteIpAddress);
             return Results.Ok(new { kayit = aglar.Count, ip = MagazaAglari.Yazi(http.Connection.RemoteIpAddress), depo = benim });
+        });
+
+        // El terminali eşleştirme.
+        g.MapGet("/cihazlar", (Db db) => Results.Ok(Cihazlar.Liste(db)));
+        g.MapPut("/cihazlar/{id:int}", (int id, CihazKaydi c, ClaimsPrincipal user, Db db, IMemoryCache onbellek, IslemLogu log) =>
+        {
+            if (c.Durum is not ("bekliyor" or "onayli" or "engelli")) throw new IslemHatasi("Durum: bekliyor, onayli ya da engelli.");
+            using var conn = db.App();
+            var cihazId = conn.ExecuteScalar<string?>("""
+                UPDATE Cihazlar SET Ad = @ad, Durum = @Durum,
+                       OnaylayanId = CASE WHEN Durum <> @Durum THEN @kid ELSE OnaylayanId END,
+                       OnayZamani = CASE WHEN Durum <> @Durum THEN SYSDATETIME() ELSE OnayZamani END
+                OUTPUT inserted.CihazId WHERE Id = @id
+                """, new { id, ad = string.IsNullOrWhiteSpace(c.Ad) ? null : c.Ad.Trim()[..Math.Min(60, c.Ad.Trim().Length)], c.Durum, kid = user.Id() })
+                ?? throw new IslemHatasi("Cihaz bulunamadı.");
+            Cihazlar.Unut(onbellek, cihazId);
+            log.Yaz(user.Id(), "cihaz", new { id, c });
+            return Results.NoContent();
+        });
+        g.MapDelete("/cihazlar/{id:int}", (int id, ClaimsPrincipal user, Db db, IMemoryCache onbellek, IslemLogu log) =>
+        {
+            using var conn = db.App();
+            var cihazId = conn.ExecuteScalar<string?>("DELETE FROM Cihazlar OUTPUT deleted.CihazId WHERE Id = @id", new { id });
+            Cihazlar.Unut(onbellek, cihazId);
+            log.Yaz(user.Id(), "cihaz_sil", new { id });
+            return Results.NoContent();
         });
 
         // Yönetim ekranındaki yetki kutucukları.

@@ -105,7 +105,7 @@ public sealed class TokenServisi(JwtAyarlari ayar)
 {
     /// <summary>Token yalnızca kullanıcıyı tanıtır; rol, depo ve yetkiler her istekte veritabanından okunur
     /// (<see cref="KullaniciYukleyici"/>), böylece yetki değişikliği ve pasife alma hemen geçerli olur.</summary>
-    public string Uret(int kullaniciId, string kullaniciAdi, int? konum = null, bool terminal = false)
+    public string Uret(int kullaniciId, string kullaniciAdi, int? konum = null, bool terminal = false, string? cihazId = null)
     {
         var claims = new List<Claim>
         {
@@ -115,6 +115,7 @@ public sealed class TokenServisi(JwtAyarlari ayar)
         // Girişte IP'den bulunan mağaza (0 = merkez) ve el terminali oturumu: her istekte ağ buna göre denetlenir.
         if (konum is not null) claims.Add(new Claim("konum", konum.Value.ToString()));
         if (terminal) claims.Add(new Claim("cihaz", "terminal"));
+        if (cihazId is not null) claims.Add(new Claim("cihazId", cihazId));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ayar.Anahtar));
         var token = new JwtSecurityToken(
@@ -187,8 +188,11 @@ public sealed class KullaniciYukleyici(Db db, IMemoryCache onbellek)
 
         // Mağaza ağı kontrolü: terminal oturumu ve mağaza kullanıcısı yalnız tanımlı ağdan, girdiği mağazanın ağından çalışır.
         var tokenKonum = int.TryParse(ctx.Principal?.FindFirstValue("konum"), out var tk) ? tk : (int?)null;
-        var terminal = ctx.Principal?.FindFirstValue("cihaz") == "terminal";
+        var terminal = ctx.Principal?.FindFirstValue("cihaz") == "terminal" || Cihazlar.TerminalMi(ctx.HttpContext.Request);
         int? konum = tokenKonum;
+        // Cihaz eşleştirme: onayı kaldırılan / engellenen cihazın oturumu kapanır.
+        var cihazId = ctx.Principal?.FindFirstValue("cihazId");
+        if (terminal && !Cihazlar.Izinli(db, onbellek, cihazId)) { ctx.Fail("Cihaz merkezde onaylı değil."); return; }
         if (terminal || k.Rol == Roller.Magaza)
         {
             var (acik, ipDepo) = MagazaAglari.Bul(db, onbellek, ctx.HttpContext.Connection.RemoteIpAddress);
