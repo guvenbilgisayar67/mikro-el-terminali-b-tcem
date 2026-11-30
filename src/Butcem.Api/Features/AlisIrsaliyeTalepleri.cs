@@ -59,7 +59,7 @@ public static class AlisIrsaliyeTalepleri
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/alis-irsaliye-talep").RequireYetki(Yetkiler.AlisFatura, Yetkiler.AlisIrsaliyeOnay).WithTags("Alış irsaliyesi talebi");
+        var g = app.MapGroup("/api/alis-irsaliye-talep").RequireYetki(Yetkiler.AlisIrsaliye, Yetkiler.AlisIrsaliyeOnay).WithTags("Alış irsaliyesi talebi");
 
         // Terminal (planlı): tedarikçinin bu depoya açık siparişleri.
         g.MapGet("/siparisler", (string cari, int depo, ClaimsPrincipal user, Db db) =>
@@ -95,7 +95,7 @@ public static class AlisIrsaliyeTalepleri
                 log.Yaz(user.Id(), "alis_irsaliye_talep", new { istek, sonuc });
                 return sonuc;
             });
-        }).RequireYetki(Yetkiler.AlisFatura);
+        }).RequireYetki(Yetkiler.AlisIrsaliye);
 
         g.MapGet("/", (string? durum, int? depo, DateTime? bas, ClaimsPrincipal user, Db db) =>
         {

@@ -398,3 +398,16 @@ CREATE TABLE dbo.Cihazlar (
     OnayZamani   datetime2 NULL
 );
 GO
+
+-- v0.16.2: alış irsaliyesi ayrı yetki oldu. Alış faturası yetkisi olanlara bir kez alış irsaliyesi de eklenir
+-- (sonra panelden alış faturası kaldırılabilir). SemaSurumleri'ne yazılır ki betik tekrar çalışınca yeniden eklemesin.
+IF OBJECT_ID(N'dbo.SemaSurumleri') IS NULL
+    CREATE TABLE dbo.SemaSurumleri (Ad nvarchar(50) PRIMARY KEY, Zaman datetime2 NOT NULL DEFAULT SYSDATETIME());
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.SemaSurumleri WHERE Ad = N'alis_irsaliye_yetkisi')
+BEGIN
+    UPDATE dbo.Kullanicilar SET Yetkiler = Yetkiler + N',alis_irsaliye'
+    WHERE Yetkiler IS NOT NULL AND N',' + Yetkiler + N',' LIKE N'%,alis_fatura,%' AND N',' + Yetkiler + N',' NOT LIKE N'%,alis_irsaliye,%';
+    INSERT INTO dbo.SemaSurumleri (Ad) VALUES (N'alis_irsaliye_yetkisi');
+END
+GO

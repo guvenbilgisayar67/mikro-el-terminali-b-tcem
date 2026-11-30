@@ -57,7 +57,7 @@ public static partial class Faturalar
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/fatura").RequireYetki(Yetkiler.AlisFatura, Yetkiler.SatisFatura).WithTags("Fatura");
+        var g = app.MapGroup("/api/fatura").RequireYetki(Yetkiler.AlisFatura, Yetkiler.AlisIrsaliye, Yetkiler.SatisFatura).WithTags("Fatura");
 
         g.MapPost("/alis-irsaliyesi", (IrsaliyeIstek istek, HttpRequest req, Db db, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {

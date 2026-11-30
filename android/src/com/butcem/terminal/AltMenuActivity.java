@@ -17,11 +17,11 @@ import android.widget.Toast;
  */
 public class AltMenuActivity extends Activity {
     private static final String[][] ALTLAR = {
-            { "alis", "Alış faturası", "🧾", EvrakActivity.ALIS_FATURASI },
-            { "alis", "Planlı toptan alış irsaliyesi", "📋", "alis_planli" },
-            { "alis", "Plansız toptan alış irsaliyesi", "📦", EvrakActivity.ALIS_IRSALIYESI },
-            { "alis", "Onaydaki irsaliyelerim", "⏳", "alis_irs_liste" },
-            { "alis", "Bekleyen irsaliye → fatura", "🔗", "bekleyen" },
+            { "alis", "Alış faturası", "🧾", EvrakActivity.ALIS_FATURASI, "alis_fatura" },
+            { "alis", "Planlı toptan alış irsaliyesi", "📋", "alis_planli", "alis_irsaliye" },
+            { "alis", "Plansız toptan alış irsaliyesi", "📦", EvrakActivity.ALIS_IRSALIYESI, "alis_irsaliye" },
+            { "alis", "Onaydaki irsaliyelerim", "⏳", "alis_irs_liste", "alis_irsaliye" },
+            { "alis", "Bekleyen irsaliye → fatura", "🔗", "bekleyen", "alis_fatura" },
             { "satis", "Satış faturası", "🧾", EvrakActivity.SATIS_FATURASI },
             { "satis", "Toptan satış irsaliyesi", "📦", "" },
             { "siparis", "Planlı sipariş", "📊", "siparis_planli" },
@@ -40,6 +40,7 @@ public class AltMenuActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         final String grup = getIntent().getStringExtra("grup");
+        final Api yetki = new Api(this);
         boolean alis = "alis".equals(grup), siparis = "siparis".equals(grup), odeme = "odeme".equals(grup), sayim = "sayim".equals(grup),
                 sevk = "sevk".equals(grup);
         setTitle(alis ? "Alış" : siparis ? "Siparişler" : odeme ? "Ödeme" : sayim ? "Sayım" : sevk ? "Depolar arası sevk" : "Satış");
@@ -56,6 +57,8 @@ public class AltMenuActivity extends Activity {
         int m = Ui.dp(this, 5);
         for (final String[] a : ALTLAR) {
             if (!a[0].equals(grup)) continue;
+            // 5. sütun: kutuyu görmek için gereken yetki (alış faturası ile alış irsaliyesi ayrı yetkidir).
+            if (a.length > 4 && !yetki.yetkili(a[4])) continue;
             LinearLayout k = Ui.karo(this, a[2], renk, a[1], a[3].length() == 0 ? "yakında" : null);
             k.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { ac(a); }

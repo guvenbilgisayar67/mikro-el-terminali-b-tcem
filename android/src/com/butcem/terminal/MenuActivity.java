@@ -123,7 +123,7 @@ public class MenuActivity extends Activity implements Kuyruk.Dinleyici {
     private void kutulariKur() {
         izgara.removeAllViews();
         int bekleyen = Yerel.al(this).bekleyenSayisi();
-        if (api.yetkili("alis_fatura")) kutu(R.drawable.ik_alis, 0xFF10B981, 0xFF047857, "Alış", null, new Runnable() {
+        if (api.yetkili("alis_fatura") || api.yetkili("alis_irsaliye")) kutu(R.drawable.ik_alis, 0xFF10B981, 0xFF047857, "Alış", null, new Runnable() {
             @Override public void run() { altMenu("alis"); }
         });
         if (api.yetkili("satis_fatura")) kutu(R.drawable.ik_satis, 0xFF3B82F6, 0xFF1D4ED8, "Satış", null, new Runnable() {

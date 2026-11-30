@@ -29,7 +29,7 @@ public static class Fotograflar
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/fotograf").RequireYetki(Yetkiler.AlisFatura, Yetkiler.SatisFatura, Yetkiler.Sevk, Yetkiler.OdemeTalep, Yetkiler.OdemeOnay).WithTags("Fotoğraf");
+        var g = app.MapGroup("/api/fotograf").RequireYetki(Yetkiler.AlisFatura, Yetkiler.AlisIrsaliye, Yetkiler.SatisFatura, Yetkiler.Sevk, Yetkiler.OdemeTalep, Yetkiler.OdemeOnay).WithTags("Fotoğraf");
 
         g.MapPost("/", (YukleIstek istek, HttpRequest req, ClaimsPrincipal user, Db db, IConfiguration config, IWebHostEnvironment env) =>
             TekrarKoruma.Calistir(req, db, "fotograf", user.Id(), () => Yukle(db, Kok(config, env), user, istek)));

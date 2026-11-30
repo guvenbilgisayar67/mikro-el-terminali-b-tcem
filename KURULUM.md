@@ -291,6 +291,17 @@ terminallere yeni APK'yı kurup onaylayın. Uygulama silinip yeniden kurulursa c
 Not: Kontrol el terminali uygulaması içindir. Panel (tarayıcı) girişinde mağaza personeli için ağ kontrolü
 (2c-4) geçerlidir.
 
+### 2c-6. Alış irsaliyesi ve alış faturası ayrı yetki (v0.16.2)
+
+Yetkiler ikiye ayrıldı:
+- **Alış irsaliyesi:** terminalde planlı / plansız toptan alış irsaliyesi ve "Onaydaki irsaliyelerim". Mikro'ya
+  merkez onayıyla yazılır.
+- **Alış faturası:** doğrudan alış faturası, bekleyen irsaliyeyi faturalaştırma, panelde Fatura ve irsaliye.
+
+Güncellemede `sql/01_butcem_app.sql` alış faturası yetkisi olan herkese bir kez alış irsaliyesi yetkisini de ekler
+(kimse işini kaybetmesin diye). Mağaza personelinin yalnız irsaliye girmesi için panelde Yönetim › Kullanıcılar'dan
+**Alış faturası** işaretini kaldırın. Terminalde Alış menüsünde yalnız yetkili olunan kutular görünür.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde
