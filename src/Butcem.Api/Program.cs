@@ -135,6 +135,7 @@ PersonelFoyu.Map(app);
 Faturalar.Map(app);
 FiyatDegisikligi.Map(app);
 Siparisler.Map(app);
+SiparisCari.Map(app);
 SiparisTalepleri.Map(app);
 OdemeTalepleri.Map(app);
 AlisIrsaliyeTalepleri.Map(app);

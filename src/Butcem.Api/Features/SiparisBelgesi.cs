@@ -16,6 +16,11 @@ public static class SiparisBelgesi
 
     private static string Miktar(decimal m) => m.ToString("0.###", Tr);
 
+    /// <summary>Koli içi biliniyor ve miktar tam koliyse "3 koli (36 ADET)", değilse "36 ADET".</summary>
+    private static string KoliMetni(Siparisler.Evrak e, Siparisler.Satir s) =>
+        e.KoliIci.TryGetValue(s.StokKodu, out var k) && k > 1 && s.Miktar % k == 0
+            ? $"{Miktar(s.Miktar / k)} koli ({Miktar(s.Miktar)} {s.Birim})" : $"{Miktar(s.Miktar)} {s.Birim}";
+
     private static string Baslik(Siparisler.Evrak e) => e.Tur == Siparisler.Depo ? $"{e.KaynakKod} · {e.KaynakAd}" : e.KaynakAd;
 
     public static string Metin(Siparisler.Evrak e, IConfiguration config)
@@ -28,7 +33,7 @@ public static class SiparisBelgesi
         sb.AppendLine();
         var i = 1;
         foreach (var s in e.Satirlar)
-            sb.AppendLine($"{i++}) {s.UrunAdi.Trim()} ({s.Barkod}): {Miktar(s.Miktar)} {s.Birim}");
+            sb.AppendLine($"{i++}) {s.UrunAdi.Trim()} ({s.Barkod}): {KoliMetni(e, s)}");
         sb.AppendLine();
         sb.Append($"Toplam {e.Satirlar.Count} kalem.");
         return sb.ToString();
@@ -45,8 +50,8 @@ public static class SiparisBelgesi
             using var kalinYazi = new SKPaint { Typeface = kalin, TextSize = 10, IsAntialias = true, Color = SKColors.Black };
             using var buyuk = new SKPaint { Typeface = kalin, TextSize = 18, IsAntialias = true, Color = SKColors.Black };
             using var cizgi = new SKPaint { Color = new SKColor(0xBB, 0xBB, 0xBB), StrokeWidth = 0.5f };
-            // Sütunlar: sıra, barkod, ürün, miktar, birim
-            float[] x = [Kenar, Kenar + 28, Kenar + 140, G - Kenar - 90, G - Kenar - 40];
+            // Sütunlar: sıra, barkod, ürün, koli, miktar, birim
+            float[] x = [Kenar, Kenar + 28, Kenar + 140, G - Kenar - 140, G - Kenar - 40];
             var sayfaNo = 0;
             var satir = 0;
             SKCanvas? c = null;
@@ -81,6 +86,7 @@ public static class SiparisBelgesi
                 c.DrawText("#", x[0], y, kalinYazi);
                 c.DrawText("Barkod", x[1], y, kalinYazi);
                 c.DrawText("Ürün", x[2], y, kalinYazi);
+                c.DrawText("Koli", x[3] + 40 - kalinYazi.MeasureText("Koli"), y, kalinYazi);
                 c.DrawText("Miktar", x[4] - 6 - kalinYazi.MeasureText("Miktar"), y, kalinYazi);
                 c.DrawText("Birim", x[4], y, kalinYazi);
                 y += 5;
@@ -96,6 +102,11 @@ public static class SiparisBelgesi
                 c!.DrawText(satir.ToString(), x[0], y, yazi);
                 c.DrawText(s.Barkod, x[1], y, yazi);
                 c.DrawText(Sigdir(s.UrunAdi.Trim(), yazi, x[3] - x[2] - 8), x[2], y, yazi);
+                if (e.KoliIci.TryGetValue(s.StokKodu, out var ki) && ki > 1 && s.Miktar % ki == 0)
+                {
+                    var kt = $"{Miktar(s.Miktar / ki)} × {Miktar(ki)}";
+                    c.DrawText(kt, x[3] + 40 - kalinYazi.MeasureText(kt), y, kalinYazi);
+                }
                 var m = Miktar(s.Miktar);
                 c.DrawText(m, x[4] - 6 - kalinYazi.MeasureText(m), y, kalinYazi);
                 c.DrawText(s.Birim, x[4], y, yazi);

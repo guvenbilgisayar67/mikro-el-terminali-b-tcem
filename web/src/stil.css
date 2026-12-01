@@ -290,3 +290,17 @@ tr.irs-tam td { background: #f0fdf4; }
 tr.irs-eksik td { background: #fff7ed; }
 tr.irs-fazla td { background: #fef2f2; }
 tr.irs-yeni td { background: #f5f3ff; }
+
+/* Tedarikçiye sipariş */
+.depo-secim { align-items: center; gap: 6px 14px; }
+.depo-secim .etiket { font-weight: 600; color: var(--soluk); }
+label.secim { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.tablo-kaydir { overflow: auto; max-height: 70vh; border: 1px solid var(--cizgi); border-radius: 12px; background: var(--yuzey); }
+.tedarikci-tablo { border-collapse: separate; border-spacing: 0; width: 100%; }
+.tedarikci-tablo thead th { position: sticky; top: 0; background: var(--yuzey); z-index: 2; }
+.tedarikci-tablo thead tr:nth-child(2) th { top: 34px; }
+.tedarikci-tablo th.depo-baslik { text-align: center; border-left: 2px solid var(--cizgi); }
+.tedarikci-tablo .depo-ilk { border-left: 2px solid var(--cizgi); }
+.tedarikci-tablo td { vertical-align: top; }
+.tedarikci-tablo .urun-hucre { min-width: 220px; position: sticky; left: 0; background: var(--yuzey); z-index: 1; }
+.tedarikci-tablo input.dar { width: 56px; }

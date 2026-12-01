@@ -48,7 +48,11 @@ public static class Siparisler
     public sealed record Gonderim(string Tur, string Seri, int Sira, string Kanal, string Alici, DateTime Zaman, string Kullanici);
 
     public sealed record Evrak(string Tur, string Seri, int Sira, DateTime Tarih, DateTime TeslimTarihi, int Depo, string DepoAdi,
-                               string KaynakKod, string KaynakAd, string BelgeNo, List<Satir> Satirlar);
+                               string KaynakKod, string KaynakAd, string BelgeNo, List<Satir> Satirlar)
+    {
+        /// <summary>Ürünlerin koli içi adedi (ButcemApp.UrunKoliIci); PDF ve mesajda miktar koli olarak da yazılır.</summary>
+        public Dictionary<string, decimal> KoliIci { get; init; } = [];
+    }
 
     /// <summary>Sipariş detayındaki ürün için merkezin görmek istediği bilgiler (sipariş deposuna göre).</summary>
     public sealed record UrunBilgisi(string StokKodu, decimal Stok, DateTime? SonGelisTarih, decimal? SonGelisMiktar, string? SonGelisTur,
@@ -169,6 +173,7 @@ public static class Siparisler
             using var conn = db.Mikro();
             var evrak = EvrakOku(conn, tur, seri ?? "", sira);
             user.DepoYetkisi(evrak.Depo);
+            evrak = SiparisCari.KoliEkle(db, evrak);
             return Results.File(SiparisBelgesi.Pdf(evrak, config), "application/pdf", $"Siparis_{evrak.Seri}{evrak.Sira}.pdf");
         });
 
@@ -179,6 +184,7 @@ public static class Siparisler
             var evrak = EvrakOku(conn, tur, seri ?? "", sira);
             user.DepoYetkisi(evrak.Depo);
             var (eposta, telefon) = Iletisim(conn, db, evrak);
+            evrak = SiparisCari.KoliEkle(db, evrak);
             return Results.Ok(new { eposta, telefon, metin = SiparisBelgesi.Metin(evrak, config), epostaHazir = Eposta.Hazir(config) });
         });
 
@@ -187,7 +193,7 @@ public static class Siparisler
             var adres = istek.Alici.Trim();
             if (!System.Net.Mail.MailAddress.TryCreate(adres, out _)) throw new IslemHatasi("Geçerli bir e-posta adresi yazın.");
             using var conn = db.Mikro();
-            var evrak = EvrakOku(conn, istek.Tur, istek.Seri ?? "", istek.Sira);
+            var evrak = SiparisCari.KoliEkle(db, EvrakOku(conn, istek.Tur, istek.Seri ?? "", istek.Sira));
             user.DepoYetkisi(evrak.Depo);
             var firma = config["Firma:Ad"] ?? "Bütçem";
             var konu = $"{firma} sipariş {evrak.Seri} {evrak.Sira} · {evrak.DepoAdi}";
@@ -203,7 +209,7 @@ public static class Siparisler
         {
             var tel = Telefon(istek.Alici) ?? throw new IslemHatasi("Geçerli bir cep telefonu yazın (örn. 0532 123 45 67).");
             using var conn = db.Mikro();
-            var evrak = EvrakOku(conn, istek.Tur, istek.Seri ?? "", istek.Sira);
+            var evrak = SiparisCari.KoliEkle(db, EvrakOku(conn, istek.Tur, istek.Seri ?? "", istek.Sira));
             user.DepoYetkisi(evrak.Depo);
             var metin = (string.IsNullOrWhiteSpace(istek.Not) ? "" : istek.Not.Trim() + "\n\n") + SiparisBelgesi.Metin(evrak, config);
             GonderimKaydet(db, user, evrak, "whatsapp", tel);
@@ -740,7 +746,7 @@ public static class Siparisler
     private static string IletisimAnahtari(Evrak e) => e.Tur == Depo ? $"DEPO:{e.KaynakKod}" : e.KaynakKod;
 
     /// <summary>Bütçem'de en son kullanılan adres/telefon; yoksa Mikro cari kartındaki e-posta ve cep telefonu.</summary>
-    private static (string Eposta, string Telefon) Iletisim(IDbConnection conn, Db db, Evrak e)
+    internal static (string Eposta, string Telefon) Iletisim(IDbConnection conn, Db db, Evrak e)
     {
         using var appConn = db.App();
         var kayit = appConn.QueryFirstOrDefault<IletisimKaydi>(
@@ -758,7 +764,7 @@ public static class Siparisler
 
     private sealed record IletisimKaydi(string? Eposta, string? Telefon);
 
-    private static void GonderimKaydet(Db db, ClaimsPrincipal user, Evrak e, string kanal, string alici)
+    internal static void GonderimKaydet(Db db, ClaimsPrincipal user, Evrak e, string kanal, string alici)
     {
         using var conn = db.App();
         conn.Execute("""

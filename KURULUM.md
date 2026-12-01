@@ -302,6 +302,36 @@ Güncellemede `sql/01_butcem_app.sql` alış faturası yetkisi olan herkese bir 
 (kimse işini kaybetmesin diye). Mağaza personelinin yalnız irsaliye girmesi için panelde Yönetim › Kullanıcılar'dan
 **Alış faturası** işaretini kaldırın. Terminalde Alış menüsünde yalnız yetkili olunan kutular görünür.
 
+### 2c-7. Tedarikçiye sipariş: mağaza seçimi, koli, haftalık / aylık satış (v0.16.3)
+
+Panelde Sipariş › **Tedarikçiye sipariş** sekmesi (açılışta gelen sekme):
+
+1. Tedarikçi seçilir, mağazalar işaretlenir (tek tek ya da "Hepsi"), "Ürünleri getir" denir. Yalnız o tedarikçinin
+   ürünleri gelir: son bir yılda bu cariden alış faturası / irsaliyesiyle gelen ürünler ile stok kartında satıcısı bu cari
+   olup son bir yılda hareketi olan ürünler. Pasif ve "sipariş durdur" işaretli ürünler gelmez.
+2. Her mağaza için yan yana: stok (açık sipariş "yolda" olarak altında), haftalık satış (son 7 gün), aylık satış
+   (son 30 gün, iadeler düşülür), öneri ve sipariş kutusu. Öneri eski ekrandaki hesapla aynıdır.
+3. **Koli:** Mikro'da koli bilgisi tutulmadığı için (stok kartında 2./3. birim boş) koli içi Bütçem'in kendi
+   veritabanında (`UrunKoliIci`) saklanır; ekranda bir kez yazılınca sonraki siparişlerde hatırlanır. Koli içi yazılan
+   üründe sipariş koli olarak girilir, Mikro'ya **adet** yazılır (ör. 3 koli × 12 = 36 adet). PDF'te "Koli" sütununda
+   "3 × 12" görünür.
+4. **Excel'e aktar:** ekrandaki liste (filtreye göre) tüm mağaza sütunlarıyla CSV olarak iner, Excel doğrudan açar.
+5. **Kaydet** / **Kaydet ve mail at:** her mağaza için ayrı sipariş evrakı açılır (mağazanın serisiyle: TEPE, SOLAK…).
+   Bir mağazada hata olursa diğerleri yine kaydedilir, hata ekranda yazılır. "Kaydet ve mail at" tedarikçiye tek e-posta
+   gönderir, her mağazanın siparişi ayrı PDF ektir; gönderim "Verilen siparişler" sekmesinde görünür.
+
+E-posta için `appsettings.json` → `Eposta` bölümü (bütçemmarket posta sunucusunun bilgileri):
+
+```json
+"Eposta": { "Sunucu": "mail.ALANADI", "Port": 587, "Ssl": true,
+            "Kullanici": "siparis@ALANADI", "Sifre": "…", "Gonderen": "siparis@ALANADI", "GonderenAd": "Bütçem Market" }
+```
+
+Port 465 (doğrudan SSL) .NET'in posta istemcisinde desteklenmez; sunucunuz 587 (STARTTLS) ya da 25 vermelidir.
+Sunucu ve gönderen boşsa "Kaydet ve mail at" kapalı kalır, yalnız kaydedilir.
+
+Eski ekran "Mağaza önerisi (tüm ürünler)" sekmesinde durur (tek mağaza, tüm ürünler, tedarikçiye göre gruplu).
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde

@@ -1,5 +1,6 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { api, bugun, isoGun, miktar, para, qs, saat, sayiOku, tarih } from "../api";
+import TedarikciSiparis from "./TedarikciSiparis";
 import { Alan, CariOzet, CariSec, Depo, DepoSec, Durum, Mesaj, MesajKutusu, useVeri, yuzde, YazmaDurumu } from "../ortak";
 
 type Oneri = {
@@ -36,15 +37,17 @@ const n = (s: string) => sayiOku(s) || 0;
 const yarin = () => { const d = new Date(); d.setDate(d.getDate() + 1); return isoGun(d); };
 
 export default function Siparis({ depoNo }: { depoNo: number | null }) {
-  const [sekme, setSekme] = useState<"yeni" | "liste">("yeni");
+  const [sekme, setSekme] = useState<"tedarikci" | "yeni" | "liste">("tedarikci");
   return (
     <section>
       <header className="sayfa-baslik"><h1>Sipariş</h1></header>
       <div className="sekmeler">
-        <button className={sekme === "yeni" ? "aktif" : ""} onClick={() => setSekme("yeni")}>Yeni sipariş</button>
+        <button className={sekme === "tedarikci" ? "aktif" : ""} onClick={() => setSekme("tedarikci")}>Tedarikçiye sipariş</button>
+        <button className={sekme === "yeni" ? "aktif" : ""} onClick={() => setSekme("yeni")}>Mağaza önerisi (tüm ürünler)</button>
         <button className={sekme === "liste" ? "aktif" : ""} onClick={() => setSekme("liste")}>Verilen siparişler ve gönderim</button>
       </div>
-      {sekme === "yeni" ? <YeniSiparis depoNo={depoNo} gonder={() => setSekme("liste")} /> : <Siparisler depoNo={depoNo} />}
+      {sekme === "tedarikci" ? <TedarikciSiparis depoNo={depoNo} gonderildi={() => setSekme("liste")} />
+        : sekme === "yeni" ? <YeniSiparis depoNo={depoNo} gonder={() => setSekme("liste")} /> : <Siparisler depoNo={depoNo} />}
     </section>
   );
 }

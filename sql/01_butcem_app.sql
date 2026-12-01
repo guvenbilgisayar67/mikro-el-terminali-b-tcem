@@ -411,3 +411,13 @@ BEGIN
     INSERT INTO dbo.SemaSurumleri (Ad) VALUES (N'alis_irsaliye_yetkisi');
 END
 GO
+
+-- Sipariş: ürünün koli içi adedi (Mikro stok kartında koli birimi tanımlı değil). Panelde sipariş ekranında girilir.
+IF OBJECT_ID(N'dbo.UrunKoliIci') IS NULL
+CREATE TABLE dbo.UrunKoliIci (
+    StokKodu    nvarchar(50) NOT NULL PRIMARY KEY,
+    KoliIci     decimal(18,3) NOT NULL,
+    KullaniciId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME()
+);
+GO
