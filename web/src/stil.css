@@ -295,12 +295,20 @@ tr.irs-yeni td { background: #f5f3ff; }
 .depo-secim { align-items: center; gap: 6px 14px; }
 .depo-secim .etiket { font-weight: 600; color: var(--soluk); }
 label.secim { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
-.tablo-kaydir { overflow: auto; max-height: 70vh; border: 1px solid var(--cizgi); border-radius: 12px; background: var(--yuzey); }
+.tablo-kaydir { overflow: auto; max-height: calc(100vh - 150px); max-width: 100%; border: 1px solid var(--cizgi); border-radius: 12px; background: var(--yuzey); }
 .tedarikci-tablo { border-collapse: separate; border-spacing: 0; width: 100%; }
 .tedarikci-tablo thead th { position: sticky; top: 0; background: var(--yuzey); z-index: 2; }
 .tedarikci-tablo thead tr:nth-child(2) th { top: 34px; }
 .tedarikci-tablo th.depo-baslik { text-align: center; border-left: 2px solid var(--cizgi); }
 .tedarikci-tablo .depo-ilk { border-left: 2px solid var(--cizgi); }
 .tedarikci-tablo td { vertical-align: top; }
-.tedarikci-tablo .urun-hucre { min-width: 220px; position: sticky; left: 0; background: var(--yuzey); z-index: 1; }
+.tedarikci-tablo .urun-hucre { min-width: 200px; max-width: 260px; position: sticky; left: 0; background: var(--yuzey); z-index: 1; box-shadow: 2px 0 0 var(--cizgi); }
+.tedarikci-tablo thead th.urun-hucre { z-index: 3; }
+.ust-kaydirma { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin-bottom: 4px; }
+.ust-kaydirma > div { height: 1px; }
+main .tedarikci-tablo { display: table; }
 .tedarikci-tablo input.dar { width: 56px; }
+.ust-kaydirma, .tablo-kaydir { scrollbar-width: auto; scrollbar-color: #9aa5b1 var(--gri-zemin, #eef1f4); }
+.ust-kaydirma::-webkit-scrollbar, .tablo-kaydir::-webkit-scrollbar { height: 14px; width: 12px; }
+.ust-kaydirma::-webkit-scrollbar-thumb, .tablo-kaydir::-webkit-scrollbar-thumb { background: #9aa5b1; border-radius: 7px; border: 3px solid transparent; background-clip: padding-box; }
+.ust-kaydirma::-webkit-scrollbar-track, .tablo-kaydir::-webkit-scrollbar-track { background: var(--gri-zemin, #eef1f4); border-radius: 7px; }

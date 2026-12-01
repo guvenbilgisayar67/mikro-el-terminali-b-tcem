@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { api, bugun, csvIndir, isoGun, miktar, para, qs, sayiOku, tarih } from "../api";
 import { Alan, CariOzet, CariSec, Depo, Mesaj, MesajKutusu, useVeri, YazmaDurumu } from "../ortak";
 
@@ -179,6 +179,23 @@ export default function TedarikciSiparis({ depoNo, gonderildi }: { depoNo: numbe
       return s;
     });
   }
+  // Geniş tabloda yatay kaydırma çubuğu hem üstte hem altta; ikisi birlikte kayar.
+  const ustRef = useRef<HTMLDivElement>(null), altRef = useRef<HTMLDivElement>(null), tabloRef = useRef<HTMLTableElement>(null);
+  const [genislik, setGenislik] = useState(0);
+  useEffect(() => {
+    const t = tabloRef.current;
+    if (!t) return;
+    const g = new ResizeObserver(() => setGenislik(t.scrollWidth));
+    g.observe(t);
+    return () => g.disconnect();
+  }, [urunler, hesapDepolari]);
+  function kaydir(kaynak: "ust" | "alt") {
+    const u = ustRef.current, a = altRef.current;
+    if (!u || !a) return;
+    if (kaynak === "ust") { if (a.scrollLeft !== u.scrollLeft) a.scrollLeft = u.scrollLeft; }
+    else if (u.scrollLeft !== a.scrollLeft) u.scrollLeft = a.scrollLeft;
+  }
+
   const degistir = (d: number, kod: string, v: string) => setSiparis((e) => ({ ...e, [`${d}|${kod}`]: v }));
   const depoSec = (no: number, acik: boolean) => setSecili((e) => (acik ? [...new Set([...e, no])] : e.filter((x) => x !== no)));
 
@@ -215,11 +232,12 @@ export default function TedarikciSiparis({ depoNo, gonderildi }: { depoNo: numbe
             <span className="not">{gorunen.length} / {urunler.length} ürün</span>
             <button className="ikincil" onClick={excel}>Excel'e aktar</button>
           </div>
-          <div className="tablo-kaydir">
-            <table className="tedarikci-tablo">
+          <div className="ust-kaydirma" ref={ustRef} onScroll={() => kaydir("ust")}><div style={{ width: genislik }} /></div>
+          <div className="tablo-kaydir" ref={altRef} onScroll={() => kaydir("alt")}>
+            <table className="tedarikci-tablo" ref={tabloRef}>
               <thead>
                 <tr>
-                  <th rowSpan={2}>Ürün</th>
+                  <th rowSpan={2} className="urun-hucre">Ürün</th>
                   <th rowSpan={2} className="s" title="Bir kolide kaç adet var">Koli içi</th>
                   <th rowSpan={2} className="s">Son alış</th>
                   {hesapDepolari.map((d) => <th key={d} colSpan={5} className="depo-baslik">{depoAdi(d)}</th>)}
