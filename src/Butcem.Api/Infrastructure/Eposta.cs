@@ -12,7 +12,11 @@ public static class Eposta
     public static bool Hazir(IConfiguration config) =>
         !string.IsNullOrWhiteSpace(config["Eposta:Sunucu"]) && !string.IsNullOrWhiteSpace(config["Eposta:Gonderen"]);
 
-    public static void Gonder(IConfiguration config, string alici, string konu, string metin, byte[] ek, string ekAdi)
+    public static void Gonder(IConfiguration config, string alici, string konu, string metin, byte[] ek, string ekAdi) =>
+        Gonder(config, alici, konu, metin, [(ek, ekAdi)]);
+
+    /// <summary>Birden fazla PDF ekli e-posta (toplu siparişte her mağazanın siparişi ayrı ek).</summary>
+    public static void Gonder(IConfiguration config, string alici, string konu, string metin, IEnumerable<(byte[] Veri, string Ad)> ekler)
     {
         if (!Hazir(config))
             throw new IslemHatasi("E-posta ayarları yapılmamış (appsettings.json, Eposta bölümü). WhatsApp ya da PDF ile gönderebilirsiniz.");
@@ -25,7 +29,7 @@ public static class Eposta
             SubjectEncoding = System.Text.Encoding.UTF8,
         };
         mesaj.To.Add(alici);
-        mesaj.Attachments.Add(new Attachment(new MemoryStream(ek), ekAdi, "application/pdf"));
+        foreach (var (veri, ad) in ekler) mesaj.Attachments.Add(new Attachment(new MemoryStream(veri), ad, "application/pdf"));
         using var smtp = new SmtpClient(config["Eposta:Sunucu"], config.GetValue("Eposta:Port", 587))
         {
             EnableSsl = config.GetValue("Eposta:Ssl", true),

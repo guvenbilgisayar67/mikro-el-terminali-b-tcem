@@ -195,8 +195,229 @@ CREATE TABLE dbo.EtiketSablonlari (
 );
 GO
 
+/* v0.10: onaylı sipariş. Mağaza (terminal) talep verir, sipariş onay yetkisi olan kişi miktarları düzeltip onaylar;
+   onayda Mikro'ya sipariş evrakı yazılır (satırdaki Seri / Sira). */
+IF OBJECT_ID(N'dbo.SiparisTalepleri') IS NULL
+CREATE TABLE dbo.SiparisTalepleri (
+    Id          int IDENTITY(1,1) PRIMARY KEY,
+    Tur         nvarchar(10) NOT NULL,             -- planli, plansiz
+    Depo        int NOT NULL,
+    Aciklama    nvarchar(200) NULL,
+    Durum       nvarchar(12) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, onaylandi, reddedildi
+    OlusturanId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    OnaylayanId int NULL,
+    OnayZamani  datetime2 NULL,
+    RedSebebi   nvarchar(200) NULL
+);
+GO
+IF OBJECT_ID(N'dbo.SiparisTalepSatirlari') IS NULL
+CREATE TABLE dbo.SiparisTalepSatirlari (
+    Id            int IDENTITY(1,1) PRIMARY KEY,
+    TalepId       int NOT NULL REFERENCES dbo.SiparisTalepleri(Id),
+    StokKodu      nvarchar(25) NOT NULL,
+    UrunAdi       nvarchar(127) NOT NULL,
+    Birim         nvarchar(10) NOT NULL DEFAULT N'',
+    KaynakTur     nvarchar(10) NOT NULL,           -- tedarikci, depo
+    KaynakKod     nvarchar(25) NOT NULL,           -- cari kodu ya da depo no; boş: patron seçecek
+    KaynakAd      nvarchar(127) NULL,
+    Oneri         decimal(18,3) NULL,              -- planlı siparişte önerilen miktar
+    IstenenMiktar decimal(18,3) NOT NULL,
+    OnayMiktar    decimal(18,3) NULL,              -- patronun miktarı (0: çıkarıldı)
+    BirimFiyat    decimal(18,4) NULL,              -- tedarikçide son alış (KDV hariç)
+    Seri          nvarchar(20) NULL,               -- Mikro'ya yazılan sipariş
+    Sira          int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SiparisTalepSatirlari_Talep')
+    CREATE INDEX IX_SiparisTalepSatirlari_Talep ON dbo.SiparisTalepSatirlari (TalepId);
+GO
+
 /* İlk yönetici. Şifre: Butcem2026!  — ilk girişten sonra değiştirin. */
 IF NOT EXISTS (SELECT 1 FROM dbo.Kullanicilar WHERE KullaniciAdi = N'admin')
 INSERT INTO dbo.Kullanicilar (KullaniciAdi, SifreHash, AdSoyad, Rol)
 VALUES (N'admin', N'$2a$11$bcjM6fVQwvnkKBOaBA8VtOYb8Hz0ty2yXqqdRkBMSlL8z59bx7GT6', N'Yönetici', N'admin');
+GO
+
+/* v0.13: cariye ödeme talebi. Mağaza (terminal) ödemeyi bildirir, ödeme onay yetkisi olan kişi tutarı / kasayı düzeltip
+   onaylar; onayda Mikro'ya kasa ödeme fişi (nakit) ya da tediye makbuzu (havale) yazılır (MikroEvrakTip / MikroSira). */
+IF OBJECT_ID(N'dbo.OdemeTalepleri') IS NULL
+CREATE TABLE dbo.OdemeTalepleri (
+    Id            int IDENTITY(1,1) PRIMARY KEY,
+    Depo          int NOT NULL,
+    CariKod       nvarchar(25) NOT NULL,
+    CariAd        nvarchar(127) NOT NULL DEFAULT N'',
+    Sekil         nvarchar(10) NOT NULL,             -- nakit, havale
+    Tutar         decimal(18,2) NOT NULL,
+    Aciklama      nvarchar(200) NULL,
+    Durum         nvarchar(12) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, onaylandi, reddedildi
+    OlusturanId   int NULL,
+    Zaman         datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    OnaylayanId   int NULL,
+    OnayZamani    datetime2 NULL,
+    RedSebebi     nvarchar(200) NULL,
+    OnayTutar     decimal(18,2) NULL,
+    HesapKod      nvarchar(25) NULL,                 -- nakitte kasa, havalede banka kodu
+    MikroEvrakTip int NULL,
+    MikroSira     int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_OdemeTalepleri_Durum')
+    CREATE INDEX IX_OdemeTalepleri_Durum ON dbo.OdemeTalepleri (Durum, Depo);
+GO
+
+/* v0.14: kontrollü sayım. Merkez ürün listesi hazırlayıp mağazalara atar; her mağaza için bir sayım açılır (AtamaId).
+   Kontrollü sayımda yalnız atanan ürünler okutulur, hepsine sayı girilmeden (yoksa 0) gönderilemez; onayda yalnız bu ürünler eşitlenir. */
+IF OBJECT_ID(N'dbo.SayimAtamalari') IS NULL
+CREATE TABLE dbo.SayimAtamalari (
+    Id          int IDENTITY(1,1) PRIMARY KEY,
+    Ad          nvarchar(100) NOT NULL,
+    Tarih       date NOT NULL,
+    OlusturanId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME()
+);
+GO
+IF OBJECT_ID(N'dbo.SayimAtamaUrunleri') IS NULL
+CREATE TABLE dbo.SayimAtamaUrunleri (
+    AtamaId   int NOT NULL REFERENCES dbo.SayimAtamalari(Id),
+    StokKodu  nvarchar(50) NOT NULL,
+    Barkod    nvarchar(100) NOT NULL,
+    UrunAdi   nvarchar(100) NOT NULL,
+    Birim     nvarchar(20) NOT NULL,
+    PRIMARY KEY (AtamaId, StokKodu)
+);
+GO
+IF COL_LENGTH(N'dbo.Sayimlar', N'AtamaId') IS NULL
+    ALTER TABLE dbo.Sayimlar ADD AtamaId int NULL;
+GO
+
+/* v0.15: toptan alış irsaliyesi talebi (terminal). Planlı: tedarikçiye verilen siparişe karşı mal kabul; plansız: serbest.
+   Merkez onaylayınca Mikro'ya toptan alış irsaliyesi yazılır (planlıda satırlar siparişe bağlanır). */
+IF OBJECT_ID(N'dbo.AlisIrsaliyeTalepleri') IS NULL
+CREATE TABLE dbo.AlisIrsaliyeTalepleri (
+    Id          int IDENTITY(1,1) PRIMARY KEY,
+    Tur         nvarchar(10) NOT NULL,                -- planli, plansiz
+    Depo        int NOT NULL,
+    CariKod     nvarchar(25) NOT NULL,
+    CariAd      nvarchar(127) NOT NULL DEFAULT N'',
+    BelgeNo     nvarchar(50) NULL,
+    BelgeTarih  date NULL,
+    Tarih       date NOT NULL,
+    Siparisler  nvarchar(400) NULL,                   -- planlı: "SERI|SIRA;SERI|SIRA"
+    Durum       nvarchar(12) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, yaziliyor, onaylandi, reddedildi
+    OlusturanId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    OnaylayanId int NULL,
+    OnayZamani  datetime2 NULL,
+    RedSebebi   nvarchar(200) NULL,
+    MikroSeri   nvarchar(20) NULL,
+    MikroSira   int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_AlisIrsaliyeTalepleri_Durum')
+    CREATE INDEX IX_AlisIrsaliyeTalepleri_Durum ON dbo.AlisIrsaliyeTalepleri (Durum, Depo);
+GO
+IF OBJECT_ID(N'dbo.AlisIrsaliyeTalepSatirlari') IS NULL
+CREATE TABLE dbo.AlisIrsaliyeTalepSatirlari (
+    TalepId    int NOT NULL REFERENCES dbo.AlisIrsaliyeTalepleri(Id),
+    SatirNo    int NOT NULL,
+    StokKodu   nvarchar(50) NOT NULL,
+    UrunAdi    nvarchar(127) NOT NULL,
+    Birim      nvarchar(20) NOT NULL,
+    Miktar     decimal(18,3) NOT NULL,
+    BirimFiyat decimal(18,4) NOT NULL,
+    OnayMiktar decimal(18,3) NULL,
+    OnayFiyat  decimal(18,4) NULL,
+    PRIMARY KEY (TalepId, SatirNo)
+);
+GO
+
+-- Depolar arası sevk: gönderen depo sevki yola çıkarır (Mikro'ya yazılmaz); alan depo malı okutup teslim alır.
+-- Gelen = gönderilen ise teslimde Mikro'ya depolar arası sevk fişi yazılır; fark varsa sevk merkezin onayına düşer.
+IF OBJECT_ID(N'dbo.SevkTalepleri') IS NULL
+CREATE TABLE dbo.SevkTalepleri (
+    Id           int IDENTITY(1,1) PRIMARY KEY,
+    CikisDepo    int NOT NULL,
+    GirisDepo    int NOT NULL,
+    Tarih        date NOT NULL,                       -- gönderim günü
+    Durum        nvarchar(12) NOT NULL DEFAULT N'yolda',   -- yolda, fark, yaziliyor, islendi, iptal
+    OlusturanId  int NULL,
+    Zaman        datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    TeslimAlanId int NULL,
+    TeslimZamani datetime2 NULL,
+    OnaylayanId  int NULL,
+    OnayZamani   datetime2 NULL,
+    Aciklama     nvarchar(200) NULL,                  -- geri çekme / red sebebi
+    MikroSeri    nvarchar(20) NULL,
+    MikroSira    int NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_SevkTalepleri_Durum')
+    CREATE INDEX IX_SevkTalepleri_Durum ON dbo.SevkTalepleri (Durum, GirisDepo, CikisDepo);
+GO
+IF OBJECT_ID(N'dbo.SevkTalepSatirlari') IS NULL
+CREATE TABLE dbo.SevkTalepSatirlari (
+    TalepId     int NOT NULL REFERENCES dbo.SevkTalepleri(Id),
+    SatirNo     int NOT NULL,
+    StokKodu    nvarchar(50) NOT NULL,
+    UrunAdi     nvarchar(127) NOT NULL,
+    Birim       nvarchar(20) NOT NULL,
+    Miktar      decimal(18,3) NOT NULL,               -- gönderilen (sevkte olmayıp gelen üründe 0)
+    GelenMiktar decimal(18,3) NULL,                   -- alan deponun okuttuğu
+    OnayMiktar  decimal(18,3) NULL,                   -- Mikro'ya yazılan
+    PRIMARY KEY (TalepId, SatirNo)
+);
+GO
+
+-- Mağaza ağları: terminal girişte IP'sinden mağazası bulunur; tanımlı değilse giriş yapılamaz (en az bir satır varsa).
+-- DepoNo 0 = merkez. Aralik: 192.168.1.XX, 192.168.1.0/24, 192.168.1.10-192.168.1.50 ya da tek IP.
+IF OBJECT_ID(N'dbo.MagazaAglari') IS NULL
+CREATE TABLE dbo.MagazaAglari (
+    Id       int IDENTITY(1,1) PRIMARY KEY,
+    DepoNo   int NOT NULL,
+    Aralik   nvarchar(60) NOT NULL,
+    Aciklama nvarchar(100) NULL
+);
+GO
+
+-- El terminali eşleştirme: cihaz ilk bağlandığında 'bekliyor' kaydolur, merkez panelden onaylar ya da engeller.
+-- En az bir cihaz onaylıysa yalnız onaylı cihazdan terminal girişi yapılır.
+IF OBJECT_ID(N'dbo.Cihazlar') IS NULL
+CREATE TABLE dbo.Cihazlar (
+    Id           int IDENTITY(1,1) PRIMARY KEY,
+    CihazId      nvarchar(64) NOT NULL UNIQUE,         -- uygulamanın ürettiği kimlik
+    Kod          nvarchar(9) NOT NULL,                 -- ekranda görünen eşleştirme kodu (1234-5678)
+    Model        nvarchar(100) NOT NULL DEFAULT N'',
+    Ad           nvarchar(60) NULL,                    -- merkezin verdiği ad (SOLAK-T1)
+    Durum        nvarchar(10) NOT NULL DEFAULT N'bekliyor',   -- bekliyor, onayli, engelli
+    IlkGorulme   datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    SonGorulme   datetime2 NULL,
+    SonIp        nvarchar(45) NULL,
+    SonKullanici nvarchar(50) NULL,
+    OnaylayanId  int NULL,
+    OnayZamani   datetime2 NULL
+);
+GO
+
+-- v0.16.2: alış irsaliyesi ayrı yetki oldu. Alış faturası yetkisi olanlara bir kez alış irsaliyesi de eklenir
+-- (sonra panelden alış faturası kaldırılabilir). SemaSurumleri'ne yazılır ki betik tekrar çalışınca yeniden eklemesin.
+IF OBJECT_ID(N'dbo.SemaSurumleri') IS NULL
+    CREATE TABLE dbo.SemaSurumleri (Ad nvarchar(50) PRIMARY KEY, Zaman datetime2 NOT NULL DEFAULT SYSDATETIME());
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.SemaSurumleri WHERE Ad = N'alis_irsaliye_yetkisi')
+BEGIN
+    UPDATE dbo.Kullanicilar SET Yetkiler = Yetkiler + N',alis_irsaliye'
+    WHERE Yetkiler IS NOT NULL AND N',' + Yetkiler + N',' LIKE N'%,alis_fatura,%' AND N',' + Yetkiler + N',' NOT LIKE N'%,alis_irsaliye,%';
+    INSERT INTO dbo.SemaSurumleri (Ad) VALUES (N'alis_irsaliye_yetkisi');
+END
+GO
+
+-- Sipariş: ürünün koli içi adedi (Mikro stok kartında koli birimi tanımlı değil). Panelde sipariş ekranında girilir.
+IF OBJECT_ID(N'dbo.UrunKoliIci') IS NULL
+CREATE TABLE dbo.UrunKoliIci (
+    StokKodu    nvarchar(50) NOT NULL PRIMARY KEY,
+    KoliIci     decimal(18,3) NOT NULL,
+    KullaniciId int NULL,
+    Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME()
+);
 GO

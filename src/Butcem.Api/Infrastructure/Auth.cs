@@ -32,6 +32,7 @@ public static class Yetkiler
     public const string CekGiris = "cek_giris";
     public const string CekCikis = "cek_cikis";
     public const string AlisFatura = "alis_fatura";
+    public const string AlisIrsaliye = "alis_irsaliye";
     public const string SatisFatura = "satis_fatura";
     public const string Sevk = "sevk";
     public const string FiyatDegisikligi = "fiyat_degisikligi";
@@ -40,6 +41,14 @@ public static class Yetkiler
     public const string Siparis = "siparis";
     public const string Sayim = "sayim";
     public const string SayimOnay = "sayim_onay";
+    public const string Kasa = "kasa";
+    public const string Tediye = "tediye";
+    public const string SiparisTalep = "siparis_talep";
+    public const string SiparisOnay = "siparis_onay";
+    public const string OdemeTalep = "odeme_talep";
+    public const string OdemeOnay = "odeme_onay";
+    public const string AlisIrsaliyeOnay = "alis_irsaliye_onay";
+    public const string SevkOnay = "sevk_onay";
 
     public static readonly IReadOnlyList<(string Kod, string Ad)> Liste =
     [
@@ -50,21 +59,30 @@ public static class Yetkiler
         (CekRaporu, "Çek raporu"),
         (CekGiris, "Çek girişi"),
         (CekCikis, "Çek çıkışı"),
-        (AlisFatura, "Alış irsaliyesi ve faturası"),
+        (AlisIrsaliye, "Alış irsaliyesi (planlı / plansız; merkez onayıyla Mikro'ya)"),
+        (AlisFatura, "Alış faturası (doğrudan fatura, irsaliyeyi faturalaştırma, Mikro'ya doğrudan irsaliye)"),
         (SatisFatura, "Satış faturası"),
         (Sevk, "Depolar arası sevk"),
         (FiyatDegisikligi, "Fiyat değişikliği"),
         (Etiket, "Etiket basma"),
         (EtiketTasarim, "Etiket tasarımı"),
         (Siparis, "Sipariş (öneri, kayıt, gönderim)"),
+        (SiparisTalep, "Sipariş talebi (terminal; patron onayından sonra Mikro'ya)"),
+        (SiparisOnay, "Sipariş talebi onayı (miktar düzeltme, Mikro'ya aktarım)"),
         (Sayim, "Sayım yapma (terminal / bilgisayar)"),
         (SayimOnay, "Sayım düzeltme ve Mikro'ya onay"),
+        (Kasa, "Kasa fişleri, bankaya yatırma, kasa föyü"),
+        (Tediye, "Tediye makbuzu (havale ile ödeme)"),
+        (OdemeTalep, "Cariye ödeme talebi (terminal; patron onayından sonra Mikro'ya)"),
+        (OdemeOnay, "Ödeme talebi onayı (tutar / kasa düzeltme, Mikro'ya aktarım)"),
+        (AlisIrsaliyeOnay, "Alış irsaliyesi onayı (terminalden gelen planlı / plansız irsaliye, Mikro'ya aktarım)"),
+        (SevkOnay, "Sevk fark onayı (teslim alınan miktar gönderilenden farklıysa Mikro'ya aktarım)"),
     ];
 
     public static readonly string[] Tumu = Liste.Select(x => x.Kod).ToArray();
 
     /// <summary>Evrak ekranlarında cari seçebilmek için cari aramasını açan yetkiler.</summary>
-    public static readonly string[] CariArayabilir = [CariEkstre, CekGiris, CekCikis, AlisFatura, SatisFatura, Siparis];
+    public static readonly string[] CariArayabilir = [CariEkstre, CekGiris, CekCikis, AlisFatura, AlisIrsaliye, SatisFatura, Siparis, SiparisTalep, SiparisOnay, Kasa, Tediye, OdemeTalep, OdemeOnay, AlisIrsaliyeOnay];
 
     /// <summary>Yetkiler sütunu boşsa (eski kayıtlar) kullanıcı tipinin eski varsayılanı.</summary>
     public static string[] Varsayilan(string rol) => rol == Roller.Magaza ? [Sevk, Etiket] : Tumu;
@@ -89,13 +107,17 @@ public sealed class TokenServisi(JwtAyarlari ayar)
 {
     /// <summary>Token yalnızca kullanıcıyı tanıtır; rol, depo ve yetkiler her istekte veritabanından okunur
     /// (<see cref="KullaniciYukleyici"/>), böylece yetki değişikliği ve pasife alma hemen geçerli olur.</summary>
-    public string Uret(int kullaniciId, string kullaniciAdi)
+    public string Uret(int kullaniciId, string kullaniciAdi, int? konum = null, bool terminal = false, string? cihazId = null)
     {
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, kullaniciId.ToString()),
             new(ClaimTypes.Name, kullaniciAdi),
         };
+        // Girişte IP'den bulunan mağaza (0 = merkez) ve el terminali oturumu: her istekte ağ buna göre denetlenir.
+        if (konum is not null) claims.Add(new Claim("konum", konum.Value.ToString()));
+        if (terminal) claims.Add(new Claim("cihaz", "terminal"));
+        if (cihazId is not null) claims.Add(new Claim("cihazId", cihazId));
 
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(ayar.Anahtar));
         var token = new JwtSecurityToken(
@@ -131,6 +153,10 @@ public static class KullaniciBilgisi
 
     public static bool MagazaKullanicisi(this ClaimsPrincipal u) => u.IsInRole(Roller.Magaza);
 
+    /// <summary>Cihazın girişte IP'sinden bulunan mağazası (merkez ağı ya da kontrol kapalıysa null).</summary>
+    public static int? Konum(this ClaimsPrincipal u) =>
+        int.TryParse(u.FindFirstValue("konum"), out var d) && d > 0 ? d : null;
+
     /// <summary>Mağaza kullanıcısı yalnız kendi deposuna evrak girebilir.</summary>
     public static void DepoYetkisi(this ClaimsPrincipal u, int depo)
     {
@@ -162,13 +188,35 @@ public sealed class KullaniciYukleyici(Db db, IMemoryCache onbellek)
         });
         if (k is null || !k.Aktif) { ctx.Fail("Kullanıcı pasif ya da silinmiş."); return; }
 
+        // Mağaza ağı kontrolü: terminal oturumu ve mağaza kullanıcısı yalnız tanımlı ağdan, girdiği mağazanın ağından çalışır.
+        var tokenKonum = int.TryParse(ctx.Principal?.FindFirstValue("konum"), out var tk) ? tk : (int?)null;
+        var terminal = ctx.Principal?.FindFirstValue("cihaz") == "terminal" || Cihazlar.TerminalMi(ctx.HttpContext.Request);
+        int? konum = tokenKonum;
+        // Cihaz eşleştirme: onayı kaldırılan / engellenen cihazın oturumu kapanır.
+        var cihazId = ctx.Principal?.FindFirstValue("cihazId");
+        if (terminal && !Cihazlar.Izinli(db, onbellek, cihazId)) { ctx.Fail("Cihaz merkezde onaylı değil."); return; }
+        if (terminal || k.Rol == Roller.Magaza)
+        {
+            var (acik, ipDepo) = MagazaAglari.Bul(db, onbellek, ctx.HttpContext.Connection.RemoteIpAddress);
+            if (acik)
+            {
+                if (ipDepo is null || (tokenKonum is not null && ipDepo != tokenKonum) || (k.Rol == Roller.Magaza && k.DepoNo is not null && ipDepo != k.DepoNo))
+                { ctx.Fail("Cihaz mağaza ağının dışında ya da başka mağazanın ağında."); return; }
+                konum = ipDepo;
+            }
+        }
+
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, k.Id.ToString()),
             new(ClaimTypes.Name, k.KullaniciAdi),
             new(ClaimTypes.Role, k.Rol),
         };
-        if (k.Rol == Roller.Magaza && k.DepoNo is not null) claims.Add(new Claim("depo", k.DepoNo.Value.ToString()));
+        var depo = k.Rol == Roller.Magaza ? k.DepoNo ?? (konum is > 0 ? konum : null) : null;
+        if (depo is not null) claims.Add(new Claim("depo", depo.Value.ToString()));
+        else if (k.Rol == Roller.Magaza) { ctx.Fail("Mağaza kullanıcısının deposu belirlenemedi."); return; }
+        if (konum is not null) claims.Add(new Claim("konum", konum.Value.ToString()));
+        if (terminal) claims.Add(new Claim("cihaz", "terminal"));
         claims.AddRange(Yetkiler.Coz(k.Rol, k.Yetkiler).Select(y => new Claim(Yetkiler.YetkiClaim, y)));
         ctx.Principal = new ClaimsPrincipal(new ClaimsIdentity(claims, JwtBearerDefaults.AuthenticationScheme, ClaimTypes.Name, ClaimTypes.Role));
     }

@@ -63,6 +63,35 @@ app.Use(async (ctx, next) =>
         ctx.Response.StatusCode = StatusCodes.Status400BadRequest;
         await ctx.Response.WriteAsJsonAsync(new { hata = ex.Message });
     }
+    // Yükseltmede SQL betiği çalıştırılmadıysa yeni tablolar yoktur: genel hata yerine ne yapılacağını söyle.
+    catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 208 && !ctx.Response.HasStarted)
+    {
+        app.Logger.LogError(ex, "Eksik tablo");
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ctx.Response.WriteAsJsonAsync(new { hata = $"Veritabanında tablo eksik ({ex.Message}). Sunucuda sql/01_butcem_app.sql dosyasını bir kez çalıştırın." });
+    }
+    // Kurulum hataları (yazma girişi, izin) ve diğer beklenmeyen hatalar: "An error occurred" yerine sebep gösterilir.
+    catch (Microsoft.Data.SqlClient.SqlException ex) when (!ctx.Response.HasStarted)
+    {
+        app.Logger.LogError(ex, "SQL hatası");
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        var mesaj = ex.Number switch
+        {
+            18456 => $"SQL girişi başarısız ({ex.Message}). appsettings.json içindeki bağlantı satırında (Mikro'ya yazmada MikroYazma) kullanıcı adı / şifre SQL'dekiyle aynı olmalı.",
+            229 or 230 or 262 or 300 => $"SQL izni eksik ({ex.Message}). SSMS'te sa ile sql/03_yazma_kullanicisi.sql dosyasını bir kez daha çalıştırın.",
+            53 or -1 or 2 or 26 or 40 => $"SQL sunucusu bulunamadı ({ex.Message}). appsettings.json içindeki bağlantı satırında (Mikro'ya yazmada MikroYazma) Server= kısmı, çalışan Mikro satırındakiyle aynı olmalı.",
+            4060 => $"Veritabanı açılamadı ({ex.Message}). Bağlantı satırındaki Database adını ve kullanıcının o veritabanına erişimini kontrol edin.",
+            -2 => $"Veritabanı zaman aşımı ({ex.Message}). Tekrar deneyin; sürerse sunucu yükünü kontrol edin.",
+            _ => $"Veritabanı hatası {ex.Number}: {ex.Message}",
+        };
+        await ctx.Response.WriteAsJsonAsync(new { hata = mesaj });
+    }
+    catch (Exception ex) when (!ctx.Response.HasStarted && ex is not OperationCanceledException && ex is not BadHttpRequestException)
+    {
+        app.Logger.LogError(ex, "Beklenmeyen hata");
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ctx.Response.WriteAsJsonAsync(new { hata = $"Sunucu hatası: {ex.GetType().Name}: {ex.Message}" });
+    }
 });
 app.UseSwagger();
 app.UseSwaggerUI();
@@ -101,9 +130,17 @@ EtiketBaskisi.Map(app);
 EtiketTasarimlari.Map(app);
 DepoSevk.Map(app);
 CekIslemleri.Map(app);
+KasaIslemleri.Map(app);
+PersonelFoyu.Map(app);
 Faturalar.Map(app);
 FiyatDegisikligi.Map(app);
 Siparisler.Map(app);
+SiparisCari.Map(app);
+SiparisTalepleri.Map(app);
+OdemeTalepleri.Map(app);
+AlisIrsaliyeTalepleri.Map(app);
+SevkTalepleri.Map(app);
+Fotograflar.Map(app);
 Sayim.Map(app);
 
 app.MapFallbackToFile("index.html");

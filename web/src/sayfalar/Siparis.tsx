@@ -1,11 +1,24 @@
 import { Fragment, useMemo, useRef, useState } from "react";
 import { api, bugun, isoGun, miktar, para, qs, saat, sayiOku, tarih } from "../api";
+import TedarikciSiparis from "./TedarikciSiparis";
 import { Alan, CariOzet, CariSec, Depo, DepoSec, Durum, Mesaj, MesajKutusu, useVeri, yuzde, YazmaDurumu } from "../ortak";
 
 type Oneri = {
   kod: string; ad: string; birim: string; barkod: string; kaynakTur: "tedarikci" | "depo"; kaynakKod: string; kaynakAd: string;
   satis: number; gunluk: number; stok: number; acik: number; miktar: number; birimFiyat: number; sonGiris: string | null;
+  sonCikis: string | null; sonCikisTur: "satis" | "sevk" | null; sonIade: string | null; sonIadeTur: "satis_iade" | "alis_iade" | null; sonIadeMiktar: number | null;
+  sonGirisMiktar?: number | null; sonGiristenCikan?: number | null;
 };
+
+/** Ürün satırının alt bilgisi: son giriş, son çıkış (iadeler hariç) ve varsa son iade. */
+export function hareketOzeti(s: Pick<Oneri, "sonGiris" | "sonCikis" | "sonCikisTur" | "sonIade" | "sonIadeTur" | "sonIadeMiktar" | "sonGirisMiktar" | "sonGiristenCikan">) {
+  const p: string[] = [];
+  p.push(`son giriş ${s.sonGiris ? `${tarih(s.sonGiris)}${s.sonGirisMiktar != null ? ` (${miktar(s.sonGirisMiktar)})` : ""}` : "yok"}`);
+  p.push(`son çıkış ${s.sonCikis ? `${tarih(s.sonCikis)}${s.sonCikisTur === "sevk" ? " (sevk)" : ""}` : "yok"}`);
+  if (s.sonGiristenCikan != null) p.push(`son girişten beri ${miktar(s.sonGiristenCikan)} çıktı`);
+  if (s.sonIade) p.push(`son iade ${tarih(s.sonIade)} (${s.sonIadeTur === "alis_iade" ? "tedarikçiye" : "müşteriden"}${s.sonIadeMiktar != null ? `, ${miktar(s.sonIadeMiktar)}` : ""})`);
+  return p.join(" · ");
+}
 type Satir = Oneri & { siparis: string };
 type Gonderim = { kanal: string; alici: string; zaman: string; kullanici: string };
 type Ozet = {
@@ -24,15 +37,17 @@ const n = (s: string) => sayiOku(s) || 0;
 const yarin = () => { const d = new Date(); d.setDate(d.getDate() + 1); return isoGun(d); };
 
 export default function Siparis({ depoNo }: { depoNo: number | null }) {
-  const [sekme, setSekme] = useState<"yeni" | "liste">("yeni");
+  const [sekme, setSekme] = useState<"tedarikci" | "yeni" | "liste">("tedarikci");
   return (
     <section>
       <header className="sayfa-baslik"><h1>Sipariş</h1></header>
       <div className="sekmeler">
-        <button className={sekme === "yeni" ? "aktif" : ""} onClick={() => setSekme("yeni")}>Yeni sipariş</button>
+        <button className={sekme === "tedarikci" ? "aktif" : ""} onClick={() => setSekme("tedarikci")}>Tedarikçiye sipariş</button>
+        <button className={sekme === "yeni" ? "aktif" : ""} onClick={() => setSekme("yeni")}>Mağaza önerisi (tüm ürünler)</button>
         <button className={sekme === "liste" ? "aktif" : ""} onClick={() => setSekme("liste")}>Verilen siparişler ve gönderim</button>
       </div>
-      {sekme === "yeni" ? <YeniSiparis depoNo={depoNo} gonder={() => setSekme("liste")} /> : <Siparisler depoNo={depoNo} />}
+      {sekme === "tedarikci" ? <TedarikciSiparis depoNo={depoNo} gonderildi={() => setSekme("liste")} />
+        : sekme === "yeni" ? <YeniSiparis depoNo={depoNo} gonder={() => setSekme("liste")} /> : <Siparisler depoNo={depoNo} />}
     </section>
   );
 }
@@ -205,7 +220,7 @@ function YeniSiparis({ depoNo, gonder }: { depoNo: number | null; gonder: () => 
                     {grup.satirlar.length === 0 && <tr><td colSpan={9} className="bos">Ürün okutun.</td></tr>}
                     {grup.satirlar.map((s) => (
                       <tr key={s.kod}>
-                        <td>{s.ad}<br /><small className="not">{s.barkod}{s.sonGiris ? ` · son giriş ${tarih(s.sonGiris)}` : ""}</small></td>
+                        <td>{s.ad}<br /><small className="not">{s.barkod} · {hareketOzeti(s)}</small></td>
                         <td className="s">{miktar(s.satis)}</td>
                         <td className="s">{miktar(s.gunluk)}</td>
                         <td className={"s" + (s.stok < 0 ? " eksi" : "")} title={s.stok < 0 ? "Mikro'da stok eksi; hesapta sıfır sayıldı" : ""}>{miktar(s.stok)}</td>
