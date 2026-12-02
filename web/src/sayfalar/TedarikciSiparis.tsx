@@ -27,6 +27,7 @@ export default function TedarikciSiparis({ depoNo, gonderildi }: { depoNo: numbe
   const [secili, setSecili] = useState<number[]>(depoNo != null ? [depoNo] : []);
   const [gecmis, setGecmis] = useState("28");
   const [gun, setGun] = useState("7");
+  const [stokHaric, setStokHaric] = useState(false);
   const [urunler, setUrunler] = useState<Urun[] | null>(null);
   const [hesapDepolari, setHesapDepolari] = useState<number[]>([]);
   const [koli, setKoli] = useState<Record<string, string>>({});
@@ -61,7 +62,7 @@ export default function TedarikciSiparis({ depoNo, gonderildi }: { depoNo: numbe
     setMesaj(null);
     try {
       const sirali = [...secili].sort((a, b) => a - b);
-      const l = await api.get<Urun[]>(`/api/siparis/cari/oneri?${qs({ cari: cari.kod, depolar: sirali.join(","), gecmis: n(gecmis), gun: n(gun) })}`);
+      const l = await api.get<Urun[]>(`/api/siparis/cari/oneri?${qs({ cari: cari.kod, depolar: sirali.join(","), gecmis: n(gecmis), gun: n(gun), stokHaric: stokHaric ? "true" : null })}`);
       const k: Record<string, string> = {};
       const s: Record<string, string> = {};
       for (const u of l) {
@@ -211,6 +212,9 @@ export default function TedarikciSiparis({ depoNo, gonderildi }: { depoNo: numbe
         <CariSec deger={cari} degisti={setCari} etiket="Tedarikçi" />
         <Alan etiket="Son kaç günün satışı (öneri için)"><input className="adet" inputMode="numeric" value={gecmis} onChange={(e) => setGecmis(e.target.value)} /></Alan>
         <Alan etiket="Kaç günlük sipariş"><input className="adet" inputMode="numeric" value={gun} onChange={(e) => setGun(e.target.value)} /></Alan>
+        <label className="secim" title="Mikro'daki stok yanlışsa: öneri yalnız satışa göre, stok düşülmeden hesaplanır (açık sipariş yine düşülür)">
+          <input type="checkbox" checked={stokHaric} onChange={(e) => { setStokHaric(e.target.checked); setUrunler(null); }} /> Stoğu dikkate alma (yalnız satışa göre)
+        </label>
       </div>
       <div className="filtre depo-secim">
         <span className="etiket">Mağazalar:</span>

@@ -315,6 +315,8 @@ Panelde Sipariş › **Tedarikçiye sipariş** sekmesi (açılışta gelen sekme
    yolda da olmayan ama son 30 günde satan ürüne en az 1 (koli içi varsa 1 koli) önerilir. Mikro'da irsaliye siparişe
    bağlanmadan girildiyse sipariş açık görünür; siparişten sonra o depoya o ürün için alış girmişse sipariş gelmiş sayılır
    (v0.16.5, eski ekranda da). Tedarikçi haftada bir geliyorsa "kaç günlük sipariş" 10-14 gün yazılması önerilir.
+   **"Stoğu dikkate alma (yalnız satışa göre)"** işaretlenirse Mikro'daki stok düşülmez: öneri = günlük satış × gün − açık
+   sipariş. Stoğu yanlış olan ürünler için (v0.16.6).
 3. **Koli:** Mikro'da koli bilgisi tutulmadığı için (stok kartında 2./3. birim boş) koli içi Bütçem'in kendi
    veritabanında (`UrunKoliIci`) saklanır; ekranda bir kez yazılınca sonraki siparişlerde hatırlanır. Koli içi yazılan
    üründe sipariş koli olarak girilir, Mikro'ya **adet** yazılır (ör. 3 koli × 12 = 36 adet). PDF'te "Koli" sütununda

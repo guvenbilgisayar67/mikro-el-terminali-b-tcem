@@ -34,12 +34,12 @@ public static class SiparisCari
     {
         var g = app.MapGroup("/api/siparis/cari").RequireYetki(Yetkiler.Siparis).WithTags("Sipariş");
 
-        g.MapGet("/oneri", (string cari, string depolar, int? gecmis, int? gun, ClaimsPrincipal user, Db db) =>
+        g.MapGet("/oneri", (string cari, string depolar, int? gecmis, int? gun, bool? stokHaric, ClaimsPrincipal user, Db db) =>
         {
             var liste = DepoListesi(depolar, user);
             using var conn = db.Mikro();
             var cariKod = MikroEvrak.Cari(conn, null, cari).Kod;
-            return Results.Ok(Hesapla(conn, db, cariKod, liste, Siparisler.Gecmis(gecmis), Siparisler.Gun(gun)));
+            return Results.Ok(Hesapla(conn, db, cariKod, liste, Siparisler.Gecmis(gecmis), Siparisler.Gun(gun), stokHaric == true));
         });
 
         // Tedarikçinin kayıtlı e-postası (önce Bütçem'de en son kullanılan, yoksa Mikro cari kartı).
@@ -68,7 +68,8 @@ public static class SiparisCari
         return liste;
     }
 
-    public static List<Urun> Hesapla(IDbConnection conn, Db db, string cari, List<int> depolar, int gecmis, int gun)
+    /// <param name="stokHaric">Mikro'daki stok yanlış olabileceği için stok düşülmeden, yalnız satışa göre (açık sipariş yine düşülür).</param>
+    public static List<Urun> Hesapla(IDbConnection conn, Db db, string cari, List<int> depolar, int gecmis, int gun, bool stokHaric = false)
     {
         var bugun = DateTime.Today;
         var p = new
@@ -177,9 +178,9 @@ public static class SiparisCari
                 var h = ham[u.Kod].FirstOrDefault(x => x.Depo == d) ?? new Ham(u.Kod, d, 0, 0, 0, 0, 0);
                 // Son hafta daha hızlı satıyorsa o hız esas alınır (kampanya, mevsim); yavaşladıysa uzun ortalama korunur.
                 var gunluk = Math.Max(Math.Max(h.SatisGecmis, 0) / gecmis, Math.Max(h.Satis7, 0) / 7);
-                var oneri = Siparisler.OnerilenMiktar(gunluk, gun, h.Stok, h.Acik);
+                var oneri = Siparisler.OnerilenMiktar(gunluk, gun, stokHaric ? 0 : h.Stok, h.Acik);
                 // Rafta yok (stok 0 ya da eksi), yolda da yok ama son 30 günde satmış: en az 1 önerilir (koli içi varsa 1 koli olur).
-                if (oneri == 0 && h.Stok <= 0 && h.Acik <= 0 && h.Satis30 > 0) oneri = 1;
+                if (oneri == 0 && !stokHaric && h.Stok <= 0 && h.Acik <= 0 && h.Satis30 > 0) oneri = 1;
                 return new DepoSatiri(d, h.Stok, h.Acik, h.Satis7, h.Satis30, h.SatisGecmis, Math.Round(gunluk, 3), oneri);
             }).ToList();
             var koliIci = koli.TryGetValue(u.Kod, out var k) ? k : u.Birim2Katsayi > 1 ? u.Birim2Katsayi : 0;
