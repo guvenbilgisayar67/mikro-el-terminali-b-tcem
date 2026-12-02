@@ -314,11 +314,19 @@ public static class Siparisler
                     FROM SIPARISLER s WITH (NOLOCK) JOIN urun u ON u.kod = s.sip_stok_kod
                     WHERE s.sip_tip = 1 AND s.sip_depono = @depo AND s.sip_kapat_fl = 0 AND ISNULL(s.sip_iptal, 0) = 0
                       AND s.sip_miktar > s.sip_teslim_miktar AND s.sip_tarih >= @acikBas
+                      -- Mikro'da irsaliye siparişe bağlanmadan girilince sipariş açık kalır: siparişten sonra aynı depoya
+                      -- bu ürün için alış girmişse sipariş gelmiş sayılır.
+                      AND NOT EXISTS (SELECT 1 FROM STOK_HAREKETLERI g WITH (NOLOCK)
+                                      WHERE g.sth_stok_kod = s.sip_stok_kod AND g.sth_tarih >= s.sip_tarih AND g.sth_tip = 0
+                                        AND g.sth_evraktip IN (3, 13) AND g.sth_normal_iade = 0 AND g.sth_giris_depo_no = s.sip_depono)
                     UNION ALL
                     SELECT s.ssip_stok_kod, s.ssip_miktar - s.ssip_teslim_miktar
                     FROM DEPOLAR_ARASI_SIPARISLER s WITH (NOLOCK) JOIN urun u ON u.kod = s.ssip_stok_kod
                     WHERE s.ssip_girdepo = @depo AND s.ssip_kapat_fl = 0 AND ISNULL(s.ssip_iptal, 0) = 0
                       AND s.ssip_miktar > s.ssip_teslim_miktar AND s.ssip_tarih >= @acikBas
+                      AND NOT EXISTS (SELECT 1 FROM STOK_HAREKETLERI g WITH (NOLOCK)
+                                      WHERE g.sth_stok_kod = s.ssip_stok_kod AND g.sth_tarih >= s.ssip_tarih AND g.sth_tip = 2
+                                        AND g.sth_cins = 6 AND g.sth_giris_depo_no = s.ssip_girdepo)
                 ) a GROUP BY kod
             )
             SELECT st.sto_kod AS Kod, st.sto_isim AS Ad, st.sto_birim1_ad AS Birim,

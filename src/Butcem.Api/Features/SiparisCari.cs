@@ -140,11 +140,19 @@ public static class SiparisCari
                     FROM SIPARISLER s WITH (NOLOCK) JOIN urun u ON u.kod = s.sip_stok_kod
                     WHERE s.sip_tip = 1 AND s.sip_depono IN @depolar AND s.sip_kapat_fl = 0 AND ISNULL(s.sip_iptal, 0) = 0
                       AND s.sip_miktar > s.sip_teslim_miktar AND s.sip_tarih >= @acikBas
+                      -- Mikro'da irsaliye siparişe bağlanmadan girilince sipariş açık kalır: siparişten sonra aynı depoya
+                      -- bu ürün için alış girmişse sipariş gelmiş sayılır.
+                      AND NOT EXISTS (SELECT 1 FROM STOK_HAREKETLERI g WITH (NOLOCK)
+                                      WHERE g.sth_stok_kod = s.sip_stok_kod AND g.sth_tarih >= s.sip_tarih AND g.sth_tip = 0
+                                        AND g.sth_evraktip IN (3, 13) AND g.sth_normal_iade = 0 AND g.sth_giris_depo_no = s.sip_depono)
                     UNION ALL
                     SELECT s.ssip_stok_kod, s.ssip_girdepo, s.ssip_miktar - s.ssip_teslim_miktar
                     FROM DEPOLAR_ARASI_SIPARISLER s WITH (NOLOCK) JOIN urun u ON u.kod = s.ssip_stok_kod
                     WHERE s.ssip_girdepo IN @depolar AND s.ssip_kapat_fl = 0 AND ISNULL(s.ssip_iptal, 0) = 0
                       AND s.ssip_miktar > s.ssip_teslim_miktar AND s.ssip_tarih >= @acikBas
+                      AND NOT EXISTS (SELECT 1 FROM STOK_HAREKETLERI g WITH (NOLOCK)
+                                      WHERE g.sth_stok_kod = s.ssip_stok_kod AND g.sth_tarih >= s.ssip_tarih AND g.sth_tip = 2
+                                        AND g.sth_cins = 6 AND g.sth_giris_depo_no = s.ssip_girdepo)
                 ) a GROUP BY kod, depo
             ),
             anahtar AS (SELECT kod, depo FROM sat UNION SELECT kod, depo FROM stok UNION SELECT kod, depo FROM acik)
@@ -167,9 +175,12 @@ public static class SiparisCari
             var satirlar = depolar.Select(d =>
             {
                 var h = ham[u.Kod].FirstOrDefault(x => x.Depo == d) ?? new Ham(u.Kod, d, 0, 0, 0, 0, 0);
-                var gunluk = Math.Max(h.SatisGecmis, 0) / gecmis;
-                return new DepoSatiri(d, h.Stok, h.Acik, h.Satis7, h.Satis30, h.SatisGecmis, Math.Round(gunluk, 3),
-                                      Siparisler.OnerilenMiktar(gunluk, gun, h.Stok, h.Acik));
+                // Son hafta daha hızlı satıyorsa o hız esas alınır (kampanya, mevsim); yavaşladıysa uzun ortalama korunur.
+                var gunluk = Math.Max(Math.Max(h.SatisGecmis, 0) / gecmis, Math.Max(h.Satis7, 0) / 7);
+                var oneri = Siparisler.OnerilenMiktar(gunluk, gun, h.Stok, h.Acik);
+                // Rafta yok (stok 0 ya da eksi), yolda da yok ama son 30 günde satmış: en az 1 önerilir (koli içi varsa 1 koli olur).
+                if (oneri == 0 && h.Stok <= 0 && h.Acik <= 0 && h.Satis30 > 0) oneri = 1;
+                return new DepoSatiri(d, h.Stok, h.Acik, h.Satis7, h.Satis30, h.SatisGecmis, Math.Round(gunluk, 3), oneri);
             }).ToList();
             var koliIci = koli.TryGetValue(u.Kod, out var k) ? k : u.Birim2Katsayi > 1 ? u.Birim2Katsayi : 0;
             return new Urun(u.Kod, u.Ad.Trim(), u.Birim, u.Barkod, koliIci, Math.Round(u.SonAlis, 4), u.SonAlisTarih, satirlar);

@@ -310,7 +310,11 @@ Panelde Sipariş › **Tedarikçiye sipariş** sekmesi (açılışta gelen sekme
    ürünleri gelir: son bir yılda bu cariden alış faturası / irsaliyesiyle gelen ürünler ile stok kartında satıcısı bu cari
    olup son bir yılda hareketi olan ürünler. Pasif ve "sipariş durdur" işaretli ürünler gelmez.
 2. Her mağaza için yan yana: stok (açık sipariş "yolda" olarak altında), haftalık satış (son 7 gün), aylık satış
-   (son 30 gün, iadeler düşülür), öneri ve sipariş kutusu. Öneri eski ekrandaki hesapla aynıdır.
+   (son 30 gün, iadeler düşülür), öneri ve sipariş kutusu. Öneri: günlük satış × kaç günlük sipariş − stok − açık sipariş.
+   Günlük satış, uzun dönem ortalaması ile son 7 günün ortalamasından büyük olanıdır. Rafta olmayan (stok 0 / eksi),
+   yolda da olmayan ama son 30 günde satan ürüne en az 1 (koli içi varsa 1 koli) önerilir. Mikro'da irsaliye siparişe
+   bağlanmadan girildiyse sipariş açık görünür; siparişten sonra o depoya o ürün için alış girmişse sipariş gelmiş sayılır
+   (v0.16.5, eski ekranda da). Tedarikçi haftada bir geliyorsa "kaç günlük sipariş" 10-14 gün yazılması önerilir.
 3. **Koli:** Mikro'da koli bilgisi tutulmadığı için (stok kartında 2./3. birim boş) koli içi Bütçem'in kendi
    veritabanında (`UrunKoliIci`) saklanır; ekranda bir kez yazılınca sonraki siparişlerde hatırlanır. Koli içi yazılan
    üründe sipariş koli olarak girilir, Mikro'ya **adet** yazılır (ör. 3 koli × 12 = 36 adet). PDF'te "Koli" sütununda
