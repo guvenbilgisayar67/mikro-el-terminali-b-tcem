@@ -121,6 +121,8 @@ app.MapGet("/api/yazma/durum", (MikroYazici y) => Results.Ok(new { acik = y.Acik
 Kullanicilar.Map(app);
 SatisRaporu.Map(app);
 Karlilik.Map(app);
+HareketsizStok.Map(app);
+CariAnaliz.Map(app);
 GunlukCiro.Map(app);
 AnaSayfa.Map(app);
 CariEkstre.Map(app);

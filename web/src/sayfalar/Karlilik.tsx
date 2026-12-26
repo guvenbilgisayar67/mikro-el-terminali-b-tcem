@@ -7,8 +7,8 @@ type Kontrol = { stokKodu: string; urunAdi: string; miktar: number; netSatis: nu
 type Sonuc = { netSatis: number; maliyet: number; kar: number; karOrani: number | null; haricSatis: number; satirlar: Satir[]; kontroller: Kontrol[] };
 type Depo = { no: number; ad: string };
 
-type Kirilim = "Anagrup" | "Reyon" | "Marka" | "Urun" | "Depo" | "Gun";
-const KIRILIMLAR: [Kirilim, string][] = [["Anagrup", "Ana grup"], ["Reyon", "Reyon"], ["Marka", "Marka"], ["Urun", "Ürün"], ["Depo", "Mağaza"], ["Gun", "Gün"]];
+type Kirilim = "Anagrup" | "Reyon" | "Marka" | "Tedarikci" | "Urun" | "Depo" | "Gun";
+const KIRILIMLAR: [Kirilim, string][] = [["Anagrup", "Ana grup"], ["Reyon", "Reyon"], ["Marka", "Marka"], ["Tedarikci", "Tedarikçi"], ["Urun", "Ürün"], ["Depo", "Mağaza"], ["Gun", "Gün"]];
 
 type Donem = "bugun" | "hafta" | "ay" | "gecenay";
 const DONEMLER: [Donem, string][] = [["bugun", "Bugün"], ["hafta", "Bu hafta"], ["ay", "Bu ay"], ["gecenay", "Geçen ay"]];
@@ -22,12 +22,12 @@ function donemAraligi(d: Donem): { bas: string; bit: string } {
 }
 
 /** Tıklanan satırın içine girince hangi kırılıma geçilir ve hangi filtre eklenir. */
-type Filtre = { alan: "anagrup" | "reyon" | "marka" | "depo" | "gun"; kod: string; ad: string; kirilim: Kirilim };
+type Filtre = { alan: "anagrup" | "reyon" | "marka" | "cari" | "depo" | "gun"; kod: string; ad: string; kirilim: Kirilim };
 const ICINE: Partial<Record<Kirilim, { alan: Filtre["alan"]; sonraki: Kirilim }>> = {
-  Anagrup: { alan: "anagrup", sonraki: "Urun" }, Reyon: { alan: "reyon", sonraki: "Urun" }, Marka: { alan: "marka", sonraki: "Urun" },
+  Anagrup: { alan: "anagrup", sonraki: "Urun" }, Reyon: { alan: "reyon", sonraki: "Urun" }, Marka: { alan: "marka", sonraki: "Urun" }, Tedarikci: { alan: "cari", sonraki: "Urun" },
   Depo: { alan: "depo", sonraki: "Anagrup" }, Gun: { alan: "gun", sonraki: "Anagrup" },
 };
-const FILTRE_ADI: Record<Filtre["alan"], string> = { anagrup: "Ana grup", reyon: "Reyon", marka: "Marka", depo: "Mağaza", gun: "Gün" };
+const FILTRE_ADI: Record<Filtre["alan"], string> = { anagrup: "Ana grup", reyon: "Reyon", marka: "Marka", cari: "Tedarikçi", depo: "Mağaza", gun: "Gün" };
 
 type SiraAlan = "ad" | "miktar" | "netSatis" | "maliyet" | "kar" | "karOrani";
 
@@ -48,7 +48,7 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
   const gun = fd("gun");
   const sorgu = {
     ...f, bas: gun ?? f.bas, bit: gun ?? f.bit, depo: fd("depo") ?? f.depo,
-    anagrup: fd("anagrup"), reyon: fd("reyon"), marka: fd("marka"), ilk: f.kirilim === "Urun" ? 1000 : undefined,
+    anagrup: fd("anagrup"), reyon: fd("reyon"), marka: fd("marka"), cari: fd("cari"), ilk: f.kirilim === "Urun" ? 1000 : undefined,
   };
   const { veri, hata, yukleniyor } = useVeri<Sonuc>(`/api/karlilik?${qs(sorgu)}`);
   const icine = ICINE[f.kirilim];
@@ -188,7 +188,7 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
               </table>
             </div>
           </div>
-          <p className="not">Satış KDV hariç, iskontolar ve iadeler düşülmüş. Maliyet: ürünün satıldığı gün geçerli son alış fiyatı (iskontolu, KDV hariç). Bir satıra ya da çubuğa tıklayınca içine girilir (ana grup, reyon, marka → ürünler; mağaza, gün → ana gruplar). Sütun başlıklarına tıklayınca sıralanır.</p>
+          <p className="not">Satış KDV hariç, iskontolar ve iadeler düşülmüş. Maliyet: ürünün satıldığı gün geçerli son alış fiyatı (iskontolu, KDV hariç). Bir satıra ya da çubuğa tıklayınca içine girilir (ana grup, reyon, marka, tedarikçi → ürünler; mağaza, gün → ana gruplar). Sütun başlıklarına tıklayınca sıralanır.</p>
         </>
       )}
     </section>

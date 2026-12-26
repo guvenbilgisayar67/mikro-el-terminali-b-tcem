@@ -342,3 +342,5 @@ th.siralanir { cursor: pointer; user-select: none; }
 th.siralanir:hover { color: var(--yazi); }
 .yatay-satir.tiklanir { cursor: pointer; }
 .yatay-satir.tiklanir:hover b { text-decoration: underline; }
+
+td.kisalt { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

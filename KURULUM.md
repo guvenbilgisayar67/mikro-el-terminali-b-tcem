@@ -361,6 +361,20 @@ Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanı
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 
+### 2c-14. Yeni raporlar (v0.16.18)
+
+- **Stok ve etiket → Fiyatı değişenler:** tarih aralığında Mikro fiyat değişiklik fişlerine giren ürünler: barkod, ürün, eski ve
+  yeni fiyat, değişim %, değişiklik günündeki son alış (KDV dahil) ve kâr oranı (Fiyat değişikliği ekranıyla aynı hesap). Sıralanır, Excel'e aktarılır.
+- **Evrak → Hareket görmeyen stoklar:** stoğu olup seçilen aralıkta (bu ay, son 3 / 6 ay, son 1 yıl ya da tarih aralığı) hiç
+  satılmayan ürünler, mağaza seçilebilir. Stok değeri = stok × son alış. "Tedarikçi bazında" ile cari cari toplam ve tıklayınca o
+  tedarikçinin ürünleri.
+- **Raporlar → Cari analiz:** tedarikçi başına dönemde alış, iade, ürünlerinin satışından kalan kâr, firmaya kesilen fiyat farkı
+  faturaları (F.FARKI kartları), toplam kazanç ve bugünkü bakiye. Satıra tıklayınca ürün ürün kâr. Tedarikçi: kodu "320." ile
+  başlayan cari (appsettings'te CariAnaliz:TedarikciOnEki ile değiştirilebilir).
+- **Karlılık analizi:** "Tedarikçi" kırılımı eklendi (tıklayınca o tedarikçinin ürünleri).
+
+Üçü de "Karlılık" yetkisiyle görünür.
+
 ### 2c-13. Karlılıkta içine girme ve sıralama (v0.16.17)
 
 Karlılık analizinde tablodaki bir satıra ya da soldaki çubuğa tıklayınca içine girilir: ana grup, reyon, marka → o grubun
