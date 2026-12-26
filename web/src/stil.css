@@ -138,10 +138,27 @@ button.sil { background: transparent; color: var(--hata); font-size: 18px; paddi
   .iki-sutun { grid-template-columns: 1fr; }
   main table { display: block; overflow-x: auto; max-width: 100%; }
 }
+.yazdir-dugme { position: fixed; right: 18px; bottom: 18px; z-index: 50; box-shadow: var(--golge); }
+.baski-bilgi { display: none; }
+/* Yazdırma: ekrandaki evrak / liste olduğu gibi basılır; menü, düğmeler, filtreler ve uyarılar basılmaz. */
 @media print {
-  nav, .filtre, .arac, .liste, .sayfa-baslik, .cipler { display: none !important; }
+  @page { size: A4; margin: 12mm; }
+  nav, .filtre, .arac, .liste, .cipler, .sekmeler, .uyari, .yazdir-dugme, button, .ust-kaydirma, .foto-satir { display: none !important; }
+  .sayfa-baslik { margin: 0 0 8px; padding: 0; border: 0; background: none; box-shadow: none; }
+  .sayfa-baslik h1::before { content: none; }
+  .baski-bilgi { display: block; font-size: 10px; color: #555; margin-bottom: 6px; }
+  html, body, main, .blok, table, th, td, .tablo-kaydir, .urun-hucre { background: #fff !important; color: #000 !important; box-shadow: none !important; }
+  body { font-size: 11px; }
+  main { padding: 0; overflow: visible; }
   .iki-sutun { display: block; }
-  body, table, th { background: #fff; color: #000; }
+  .tablo-kaydir, .iki-sutun > *, .blok { overflow: visible !important; max-height: none !important; border: 0; }
+  main table, main .tedarikci-tablo { display: table; width: 100%; }
+  th, .tedarikci-tablo thead th, .tedarikci-tablo .urun-hucre { position: static !important; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  input, select, textarea { border: 0 !important; background: none !important; padding: 0 !important; color: #000 !important; appearance: none; -webkit-appearance: none; }
+  input[type=checkbox] { appearance: auto; -webkit-appearance: auto; }
+  a { color: #000; text-decoration: none; }
 }
 
 /* Evrak giriş ekranları */

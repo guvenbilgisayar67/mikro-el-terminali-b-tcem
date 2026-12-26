@@ -361,6 +361,13 @@ Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanı
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 
+### 2c-10. Panelden yazdırma (v0.16.12)
+
+Panelin her ekranında sağ altta **🖨 Yazdır** düğmesi var (ya da Ctrl+P). Ekranda açık olan evrak ya da liste, bilgisayarın
+kendi yazıcısından A4 olarak basılır: menü, düğmeler, filtreler basılmaz; üstte ekran adı, kullanıcı ve saat yazar.
+Geniş tablolar (tedarikçi siparişi gibi) sayfaya sığmazsa yazdırma penceresinde "Yatay" seçin. Mağazanın yazıcısına
+göndermek (iade irsaliyesi) ayrıdır: o ekrandaki "Mağaza yazıcısına gönder" düğmesi.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde

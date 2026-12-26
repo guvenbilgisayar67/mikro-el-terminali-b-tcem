@@ -107,6 +107,8 @@ export default function App() {
         </div>
       </nav>
       <main style={{ ["--grup" as string]: aktif?.grup ? `"${aktif.grup}"` : `""` }}>
+        {aktif && <button className="yazdir-dugme ikincil" title="Ekrandaki evrakı / listeyi yazdır (Ctrl+P)" onClick={() => window.print()}>🖨 Yazdır</button>}
+        <div className="baski-bilgi">Bütçem · {aktif?.ad} · {oturum.adSoyad} · {new Date().toLocaleString("tr-TR")}</div>
         {!aktif && <p className="not">Size henüz bir ekran yetkisi verilmemiş. Yöneticinize başvurun.</p>}
         {aktif?.id === "hizli" && <HizliErisim oturum={oturum} />}
         {aktif?.id === "ciro" && <Ciro oturum={oturum} />}
