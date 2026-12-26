@@ -57,6 +57,17 @@ public static class AlisIrsaliyeTalepleri
     public sealed record OnaySatiri(string StokKodu, decimal Miktar, decimal BirimFiyat);
     public sealed record OnayIstek(DateTime? Tarih, string? BelgeNo, List<OnaySatiri>? Satirlar);
     public sealed record RedIstek(string? Sebep);
+    public sealed record YazdirIstek(int? YaziciId);
+    public sealed record A4Yazici(int Id, string Ad, DateTime? AjanSonGorulme);
+
+    private static List<A4Yazici> A4Yazicilari(Db db, int depo)
+    {
+        using var conn = db.App();
+        return conn.Query<A4Yazici>("""
+            SELECT y.Id, y.Ad, a.SonGorulme AS AjanSonGorulme FROM Yazicilar y JOIN YazdirmaAjanlari a ON a.Id = y.AjanId
+            WHERE y.Aktif = 1 AND a.Aktif = 1 AND y.Tur = 'a4' AND a.DepoNo = @depo ORDER BY y.Id
+            """, new { depo }).ToList();
+    }
 
     public static void Map(WebApplication app)
     {
@@ -119,6 +130,30 @@ public static class AlisIrsaliyeTalepleri
             log.Yaz(user.Id(), "alis_irsaliye_onay", new { id, istek, sonuc });
             return Results.Ok(sonuc);
         }).RequireYetki(Yetkiler.AlisIrsaliyeOnay);
+
+        // İade irsaliyesini mağazanın A4 yazıcısına (mağaza bilgisayarındaki yazdırma programı) gönderir.
+        g.MapGet("/{id:int}/yazicilar", (int id, ClaimsPrincipal user, Db db) => Results.Ok(A4Yazicilari(db, DetayOku(db, user, id).Talep.Depo)));
+        g.MapPost("/{id:int}/yazdir", (int id, YazdirIstek? istek, ClaimsPrincipal user, Db db, IConfiguration config, IslemLogu log) =>
+        {
+            var d = DetayOku(db, user, id);
+            if (d.Talep.Tur != Iade) throw new IslemHatasi("Yalnız iade irsaliyesi yazdırılır.");
+            if (d.Talep.Durum == "reddedildi") throw new IslemHatasi("Reddedilmiş iade yazdırılamaz.");
+            var yazicilar = A4Yazicilari(db, d.Talep.Depo);
+            var yazici = istek?.YaziciId is { } yid ? yazicilar.FirstOrDefault(y => y.Id == yid) : yazicilar.FirstOrDefault();
+            if (yazici is null)
+                throw new IslemHatasi($"{d.Talep.DepoAdi} için tanımlı A4 yazıcı yok. Yönetim › Yazıcılar'dan mağaza bilgisayarındaki yazıcıyı \"a4\" olarak ekleyin.");
+            Dictionary<string, string> barkodlar;
+            using (var m = db.Mikro())
+                barkodlar = m.Query<(string Kod, string Barkod)>("""
+                    SELECT bar_stokkodu, MIN(bar_kodu) FROM BARKOD_TANIMLARI WITH (NOLOCK) WHERE bar_stokkodu IN @kodlar GROUP BY bar_stokkodu
+                    """, new { kodlar = d.Satirlar.Select(s => s.StokKodu).ToList() }).ToDictionary(x => x.Kod, x => x.Barkod);
+            var sayfalar = IadeBelgesi.Sayfalar(d.Talep, IadeBelgesi.Satirlar(d, k => barkodlar.GetValueOrDefault(k, k)), config["Firma:Ad"] ?? "Bütçem");
+            long isId;
+            using (var app = db.App())
+                isId = EtiketBaskisi.IsEkle(app, yazici.Id, "iade", sayfalar.Count, EtiketBaskisi.Zip(sayfalar), user.Id());
+            log.Yaz(user.Id(), "iade_yazdir", new { id, yazici = yazici.Id, isId });
+            return Results.Ok(new { isId, yazici = yazici.Ad, sayfa = sayfalar.Count });
+        });
 
         g.MapPost("/{id:int}/reddet", (int id, RedIstek istek, ClaimsPrincipal user, Db db, IslemLogu log) =>
         {

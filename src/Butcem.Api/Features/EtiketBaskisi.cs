@@ -215,7 +215,7 @@ public static class EtiketBaskisi
         });
     }
 
-    private static long IsEkle(System.Data.IDbConnection conn, int yaziciId, string sablon, int adet, byte[] icerik, int kullaniciId) =>
+    internal static long IsEkle(System.Data.IDbConnection conn, int yaziciId, string sablon, int adet, byte[] icerik, int kullaniciId) =>
         conn.ExecuteScalar<long>("""
             INSERT INTO EtiketIsleri (YaziciId, Sablon, Adet, Icerik, OlusturanId) OUTPUT INSERTED.Id
             VALUES (@yaziciId, @sablon, @adet, @icerik, @kullaniciId)
@@ -238,7 +238,7 @@ public static class EtiketBaskisi
         return Results.File(img.Encode(SKEncodedImageFormat.Png, 90).ToArray(), "image/png");
     }
 
-    private static byte[] Zip(IReadOnlyList<byte[]> sayfalar)
+    internal static byte[] Zip(IReadOnlyList<byte[]> sayfalar)
     {
         var ms = new MemoryStream();
         using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true))

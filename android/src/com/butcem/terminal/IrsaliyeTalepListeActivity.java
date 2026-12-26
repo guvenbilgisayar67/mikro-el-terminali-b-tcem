@@ -71,6 +71,14 @@ public class IrsaliyeTalepListeActivity extends Activity {
         TextView t = Ui.yazi(this, alt.toString(), 13, false);
         t.setTextColor(Ui.SOLUK);
         s.addView(t);
+        if ("iade".equals(o.optString("tur")) && !red) {
+            final int id = o.optInt("id");
+            android.widget.Button y = Ui.dugme(this, "🖨 Yazdır (mağaza yazıcısı)", false);
+            y.setOnClickListener(new android.view.View.OnClickListener() {
+                @Override public void onClick(android.view.View v) { IadeYazdir.yazdir(IrsaliyeTalepListeActivity.this, api, id); }
+            });
+            s.addView(y, Ui.genis(this, 6));
+        }
         liste.addView(s, Ui.genis(this, 8));
     }
 

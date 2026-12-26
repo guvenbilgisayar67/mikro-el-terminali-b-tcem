@@ -352,6 +352,12 @@ denir. Mikro'ya yazılmaz; panelde **Alış irsaliyesi onayı** ekranına "İade
 STOK_HAREKETLERI çıkış (sth_tip 1), evrak tipi 1, iade işaretli, mağazanın serisiyle (TEPE, SOLAK…; gerçek veride TEPE 2602
 ile aynı yapı). Faturası (alış iade faturası) Mikro'da merkezde kesilir.
 
+**Yazdırma (terminal 0.13.5, v0.16.10):** iade gönderilince terminal "Mağazadaki yazıcıdan yazdırılsın mı?" diye sorar;
+sonradan "Onaydaki irsaliyelerim" ekranındaki **🖨 Yazdır** düğmesiyle (ya da paneldeki iade detayından) tekrar basılır.
+Belge A4'tür (tedarikçi, mağaza, ürünler, miktar, fiyat, toplam, teslim eden / alan imza alanı); onaylandıysa Mikro
+numarası, onaylanmadıysa talep numarası yazar. Mağaza bilgisayarındaki **ButcemYazdirma** programı basar: o mağazaya
+Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanımlı olmalı (etiket A4 yazıcısı ile aynı tanım).
+
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 

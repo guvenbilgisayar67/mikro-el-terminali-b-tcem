@@ -463,6 +463,9 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
                     fotograflariGonder(evrakId[0], fotolar, ozetMetni);
                     temizle();
                     bilgi("Kaydedildi: " + Kuyruk.sonucMetni(tur, govde) + ".");
+                    if (ALIS_IADE.equals(tur)) {
+                        try { IadeYazdir.sor(EvrakActivity.this, api, new org.json.JSONObject(govde).getInt("id")); } catch (Exception ignored) { }
+                    }
                 }
                 @Override public void hata(int d, String m) {
                     kaydediliyor = false;

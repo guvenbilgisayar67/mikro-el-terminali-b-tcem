@@ -96,6 +96,16 @@ function IrsaliyeDetay({ id, onayYetkisi, geri }: { id: number; onayYetkisi: boo
     });
   }
 
+  async function yazdir() {
+    setMesaj(null);
+    try {
+      const r = await api.post<{ yazici: string; sayfa: number }>(`/api/alis-irsaliye-talep/${id}/yazdir`, {});
+      setMesaj({ tur: "bilgi", metin: `İade irsaliyesi ${r.yazici} yazıcısına gönderildi (${r.sayfa} sayfa).` });
+    } catch (err) {
+      setMesaj({ tur: "hata", metin: (err as Error).message });
+    }
+  }
+
   async function onayla() {
     const liste = satirlar.map((s) => ({ stokKodu: s.stokKodu, miktar: deger(s).miktar, birimFiyat: deger(s).fiyat }));
     if (liste.some((x) => isNaN(x.miktar) || isNaN(x.birimFiyat) || x.miktar < 0 || x.birimFiyat < 0)) { setMesaj({ tur: "hata", metin: "Miktar ve fiyatlar geçerli olmalı." }); return; }
@@ -149,6 +159,7 @@ function IrsaliyeDetay({ id, onayYetkisi, geri }: { id: number; onayYetkisi: boo
         {planli && <> · sipariş <b>{siparisMetni(t.siparisler)}</b></>}
         <br />Durum: <b>{DURUM[t.durum]}</b>{t.mikroSira != null ? ` · Mikro ${t.mikroSeri} ${t.mikroSira}` : ""}{t.redSebebi ? ` · ${t.redSebebi}` : ""}
         {" "}<button className="ikincil" onClick={fotoGoster}>📷 Fotoğraf</button>
+        {iade && t.durum !== "reddedildi" && <>{" "}<button className="ikincil" onClick={yazdir}>🖨 Mağaza yazıcısına gönder</button></>}
       </p>
       {fotolar && (fotolar.length === 0 ? <p className="bilgi">Fotoğraf yok.</p>
         : <div className="foto-satir">{fotolar.map((f) => <a key={f.yol} className="foto-kucuk"><Resim yol={f.yol} /></a>)}</div>)}
