@@ -4,7 +4,7 @@ import { Cipler, Durum, Mesaj, MesajKutusu, useVeri, YazmaDurumu } from "../orta
 import { Resim } from "./EvrakFoto";
 
 type Ozet = {
-  id: number; tur: "planli" | "plansiz" | "iade"; depo: number; depoAdi: string; cariKod: string; cariAd: string; belgeNo: string; tarih: string;
+  id: number; tur: "planli" | "plansiz" | "iade" | "satis"; depo: number; depoAdi: string; cariKod: string; cariAd: string; belgeNo: string; tarih: string;
   siparisler: string; durum: "bekliyor" | "yaziliyor" | "onaylandi" | "reddedildi"; olusturan: string; zaman: string; onaylayan: string | null;
   onayZamani: string | null; redSebebi: string | null; mikroSeri: string | null; mikroSira: number | null; satirSayisi: number; miktar: number; tutar: number;
 };
@@ -33,7 +33,8 @@ export default function AlisIrsaliyeOnay({ onayYetkisi }: { onayYetkisi: boolean
       <h1>Alış irsaliyesi onayı</h1>
       <p className="not">
         Mağazaların terminalden girdiği toptan alış irsaliyeleri burada bekler. <b>Planlı</b> irsaliye tedarikçiye verilen siparişe karşı mal kabuldür;
-        sipariş, gelen ve fark yan yana görünür. <b>Plansız</b> irsaliye siparişe bağlı değildir. Onaya kadar Mikro'ya hiçbir şey yazılmaz.
+        sipariş, gelen ve fark yan yana görünür. <b>Plansız</b> irsaliye siparişe bağlı değildir. <b>İade</b> tedarikçiye geri gönderilen,
+        <b>Toptan satış</b> müşteriye çıkan maldır. Onaya kadar Mikro'ya hiçbir şey yazılmaz.
       </p>
       <div className="filtre">
         <Cipler secenekler={[["bekliyor", "Onay bekleyen"], ["onaylandi", "Mikro'ya işlenen"], ["reddedildi", "Reddedilen"], ["hepsi", "Hepsi"]]} deger={durum} degisti={setDurum} />
@@ -42,13 +43,13 @@ export default function AlisIrsaliyeOnay({ onayYetkisi }: { onayYetkisi: boolean
       {liste.veri?.length === 0 && <p className="bilgi">İrsaliye yok.</p>}
       {!!liste.veri?.length && (
         <table>
-          <thead><tr><th>No</th><th>Zaman</th><th>Tür</th><th>Mağaza</th><th>Tedarikçi</th><th>İrs. no</th><th className="s">Kalem</th><th className="s">Tutar</th><th>Durum</th></tr></thead>
+          <thead><tr><th>No</th><th>Zaman</th><th>Tür</th><th>Mağaza</th><th>Cari</th><th>İrs. no</th><th className="s">Kalem</th><th className="s">Tutar</th><th>Durum</th></tr></thead>
           <tbody>
             {liste.veri.map((t) => (
               <tr key={t.id} className="tiklanir" onClick={() => setSecili(t.id)}>
                 <td>{t.id}</td>
                 <td>{tarih(t.zaman)} {saat(t.zaman)}<br /><small className="not">{t.olusturan}</small></td>
-                <td>{t.tur === "planli" ? <><b>Planlı</b><br /><small className="not">{siparisMetni(t.siparisler)}</small></> : t.tur === "iade" ? <b className="eksi">İade</b> : "Plansız"}</td>
+                <td>{t.tur === "planli" ? <><b>Planlı</b><br /><small className="not">{siparisMetni(t.siparisler)}</small></> : t.tur === "iade" ? <b className="eksi">İade</b> : t.tur === "satis" ? <b>Toptan satış</b> : "Plansız"}</td>
                 <td>{t.depo} · {t.depoAdi}</td>
                 <td>{t.cariAd}<br /><small className="not">{t.cariKod}</small></td>
                 <td>{t.belgeNo}</td>
@@ -76,6 +77,7 @@ function IrsaliyeDetay({ id, onayYetkisi, geri }: { id: number; onayYetkisi: boo
   const acik = t?.durum === "bekliyor" && onayYetkisi;
   const planli = t?.tur === "planli";
   const iade = t?.tur === "iade";
+  const satis = t?.tur === "satis";
 
   if (!t) return <section><button className="ikincil" onClick={geri}>← İrsaliyeler</button><Durum hata={d.hata} yukleniyor={d.yukleniyor} /></section>;
 
@@ -109,14 +111,15 @@ function IrsaliyeDetay({ id, onayYetkisi, geri }: { id: number; onayYetkisi: boo
   async function onayla() {
     const liste = satirlar.map((s) => ({ stokKodu: s.stokKodu, miktar: deger(s).miktar, birimFiyat: deger(s).fiyat }));
     if (liste.some((x) => isNaN(x.miktar) || isNaN(x.birimFiyat) || x.miktar < 0 || x.birimFiyat < 0)) { setMesaj({ tur: "hata", metin: "Miktar ve fiyatlar geçerli olmalı." }); return; }
-    if (!window.confirm(`${t!.cariAd} ${iade ? "toptan alış iade irsaliyesi" : "toptan alış irsaliyesi"} (${para(toplam)} TL, KDV hariç) Mikro'ya yazılsın mı?`
+    if (!window.confirm(`${t!.cariAd} ${satis ? "toptan satış irsaliyesi" : iade ? "toptan alış iade irsaliyesi" : "toptan alış irsaliyesi"} (${para(toplam)} TL, KDV hariç) Mikro'ya yazılsın mı?`
       + (iade ? " Mallar depodan çıkar, tedarikçiye iade olarak yazılır; faturası Mikro'da kesilir." : "")
+      + (satis ? " Mallar depodan çıkar, müşteriye satış irsaliyesi olarak yazılır; faturası Mikro'da kesilir." : "")
       + (planli ? " Satırlar siparişe bağlanır, siparişin teslim miktarı artar." : ""))) return;
     setMesgul(true);
     setMesaj(null);
     try {
       const r = await api.post<{ seri: string; sira: number; toplam: number }>(`/api/alis-irsaliye-talep/${id}/onayla`, { satirlar: liste });
-      setMesaj({ tur: "bilgi", metin: `Mikro'ya yazıldı: alış irsaliyesi ${r.seri} ${r.sira}, toplam ${para(r.toplam)} TL (KDV dahil).` });
+      setMesaj({ tur: "bilgi", metin: `Mikro'ya yazıldı: ${satis ? "satış" : iade ? "iade" : "alış"} irsaliyesi ${r.seri} ${r.sira}, toplam ${para(r.toplam)} TL (KDV dahil).` });
       setDuzelt({});
       d.yenile();
     } catch (err) {
@@ -150,7 +153,7 @@ function IrsaliyeDetay({ id, onayYetkisi, geri }: { id: number; onayYetkisi: boo
   return (
     <section>
       <header className="sayfa-baslik">
-        <h1>{iade ? "Alış iade irsaliyesi" : "Alış irsaliyesi"} {id} · {planli ? "Planlı" : iade ? "İade" : "Plansız"}</h1>
+        <h1>{satis ? "Toptan satış irsaliyesi" : iade ? "Alış iade irsaliyesi" : "Alış irsaliyesi"} {id}{satis ? "" : ` · ${planli ? "Planlı" : iade ? "İade" : "Plansız"}`}</h1>
         <button className="ikincil" onClick={geri}>← İrsaliyeler</button>
       </header>
       {acik && <YazmaDurumu />}
@@ -170,7 +173,7 @@ function IrsaliyeDetay({ id, onayYetkisi, geri }: { id: number; onayYetkisi: boo
           <tr>
             <th>Ürün</th>
             {planli && <><th className="s">Sipariş</th><th className="s">Önceden gelen</th></>}
-            <th className="s">{iade ? "İade" : "Gelen"}</th>{planli && <th className="s">Fark</th>}
+            <th className="s">{iade ? "İade" : satis ? "Çıkan" : "Gelen"}</th>{planli && <th className="s">Fark</th>}
             <th className="s">Birim fiyat</th>{planli && <th className="s">Sip. fiyatı</th>}<th className="s">Tutar</th>
           </tr>
         </thead>

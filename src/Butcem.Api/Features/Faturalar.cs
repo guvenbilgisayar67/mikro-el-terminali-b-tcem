@@ -182,9 +182,18 @@ public static partial class Faturalar
     public static IrsaliyeSonuc AlisIadeIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
         AlisIrsaliyesiYaz(yazici, config, istek, null, true);
 
+    /// <summary>
+    /// Toptan satış irsaliyesi: müşteriye mal çıkışı. Gerçek veride (TEPE 2586) iade irsaliyesiyle sütun sütun aynıdır, tek fark
+    /// sth_normal_iade 0: STOK_HAREKETLERI sth_tip 1 (çıkış), sth_cins 0, sth_evraktip 1, depo serisi, ortak sıra. Faturası merkezde kesilir.
+    /// </summary>
+    public static IrsaliyeSonuc SatisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
+        AlisIrsaliyesiYaz(yazici, config, istek, null, true, normalIade: false);
+
     private static IrsaliyeSonuc AlisIrsaliyesiYaz(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek,
-                                                  Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret, bool iade) => yazici.Calistir((conn, tx) =>
+                                                  Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret, bool iade,
+                                                  bool normalIade = true) => yazici.Calistir((conn, tx) =>
     {
+        // iade = çıkış irsaliyesi (evrak tipi 1); normalIade = false ise satış irsaliyesi olarak yazılır.
         var evrakTip = iade ? Mikro.StokEvrakTip.CikisIrsaliyesi : Mikro.StokEvrakTip.GirisIrsaliyesi;
         var tarih = (istek.Tarih ?? DateTime.Today).Date;
         MikroEvrak.DepoKontrol(conn, tx, istek.DepoNo, tarih);
@@ -206,7 +215,7 @@ public static partial class Faturalar
             var d = StokSatiri(yazici, evrakTip, seri, sira, i, tarih, istek.BelgeTarih ?? tarih,
                                istek.BelgeNo, cari, s, altKur, istek.DepoNo);
             d["sth_tip"] = (byte)(iade ? Mikro.StokHarTip.Cikis : Mikro.StokHarTip.Giris);
-            if (iade) d["sth_normal_iade"] = (byte)1;
+            if (iade && normalIade) d["sth_normal_iade"] = (byte)1;
             d["sth_cari_srm_merkezi"] = srm;
             d["sth_stok_srm_merkezi"] = srm;
             d["sth_maliyet_ana"] = net;

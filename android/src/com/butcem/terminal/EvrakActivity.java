@@ -48,6 +48,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     static final String ALIS_IRSALIYESI = "alis_irsaliyesi";
     static final String ALIS_IADE = "alis_iade";
     static final String SATIS_FATURASI = "satis_faturasi";
+    static final String SATIS_IRSALIYESI = "satis_irsaliyesi";
 
     private Api api;
     private FotoAlani foto;
@@ -81,20 +82,21 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     };
 
     /** Merkez onayına giden evrak (Mikro'ya onaydan sonra yazılır). */
-    private boolean onayli() { return ALIS_IRSALIYESI.equals(tur) || ALIS_IADE.equals(tur); }
+    private boolean onayli() { return ALIS_IRSALIYESI.equals(tur) || ALIS_IADE.equals(tur) || SATIS_IRSALIYESI.equals(tur); }
 
     static String ad(String tur) {
         if (ALIS_FATURASI.equals(tur)) return "Alış faturası";
         if (ALIS_IRSALIYESI.equals(tur)) return "Plansız toptan alış irsaliyesi";
         if (ALIS_IADE.equals(tur)) return "Toptan alış iade irsaliyesi";
         if (SATIS_FATURASI.equals(tur)) return "Satış faturası";
+        if (SATIS_IRSALIYESI.equals(tur)) return "Toptan satış irsaliyesi";
         return "Evrak";
     }
 
     private String yol() {
         if (ALIS_FATURASI.equals(tur)) return "/api/fatura/alis";
         // Toptan alış irsaliyesi Mikro'ya doğrudan yazılmaz: merkez onayına düşer (AlisIrsaliyeTalepleri).
-        if (ALIS_IRSALIYESI.equals(tur) || ALIS_IADE.equals(tur)) return "/api/alis-irsaliye-talep";
+        if (onayli()) return "/api/alis-irsaliye-talep";
         return "/api/fatura/satis";
     }
 
@@ -105,7 +107,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         yerel = Yerel.al(this);
         tur = getIntent().getStringExtra("tur");
         if (tur == null) tur = SATIS_FATURASI;
-        alis = !SATIS_FATURASI.equals(tur);
+        alis = !SATIS_FATURASI.equals(tur) && !SATIS_IRSALIYESI.equals(tur);
         setTitle(ad(tur));
         if (getActionBar() != null) getActionBar().setDisplayHomeAsUpEnabled(true);
 
@@ -447,6 +449,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
             JSONObject o = new JSONObject().put("cariKod", cariKod).put("depoNo", depo).put("tarih", tarih).put("satirlar", satirlar);
             if (ALIS_IRSALIYESI.equals(tur)) o.put("tur", "plansiz");
             if (ALIS_IADE.equals(tur)) o.put("tur", "iade");
+            if (SATIS_IRSALIYESI.equals(tur)) o.put("tur", "satis");
             if (belgeNo != null && belgeNo.getText().toString().trim().length() > 0) {
                 o.put("belgeNo", belgeNo.getText().toString().trim());
                 o.put("belgeTarih", tarih);
@@ -515,7 +518,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     /** Evrak merkeze ulaştı ya da cihazda sıraya girdi: fotoğrafları da sıraya koy (evraktan sonra gider). */
     private void fotograflariGonder(String evrakId, java.util.List<java.io.File> fotolar, String ad) {
         if (evrakId == null || fotolar.isEmpty()) return;
-        Kuyruk.fotograflariGonder(this, evrakId, ALIS_IADE.equals(tur) ? ALIS_IRSALIYESI : tur, ad, fotolar);
+        Kuyruk.fotograflariGonder(this, evrakId, onayli() ? ALIS_IRSALIYESI : tur, ad, fotolar);
         foto.birak();
     }
 

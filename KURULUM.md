@@ -361,6 +361,14 @@ Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanı
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 
+### 2c-11. Toptan satış irsaliyesi (v0.16.13, APK 0.13.6)
+
+Terminalde Satış menüsündeki **Toptan satış irsaliyesi** kutusu açıldı. Müşteri seçilir, ürünler okutulur, fiyat KDV dahil
+satış fiyatından gelir (değiştirilebilir). Kaydedilince Mikro'ya yazılmaz, **Alış irsaliyesi onayı** ekranına "Toptan satış"
+olarak düşer; merkez miktar ve fiyatı düzeltip onaylayınca Mikro'ya depo serisiyle satış irsaliyesi yazılır (evrak tipi 1,
+çıkış, numara aynı serideki satış irsaliyelerinden devam eder). Faturası Mikro'da merkezde kesilir. Girmek için kullanıcıda
+"Satış faturası" yetkisi olmalı. Terminalde Satış menüsünde "Onaydaki irsaliyelerim" ile durum izlenir.
+
 ### 2c-10. Panelden yazdırma (v0.16.12)
 
 Panelin her ekranında sağ altta **🖨 Yazdır** düğmesi var (ya da Ctrl+P). Ekranda açık olan evrak ya da liste, bilgisayarın

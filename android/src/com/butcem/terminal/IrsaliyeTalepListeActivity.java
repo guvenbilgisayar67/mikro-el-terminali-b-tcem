@@ -64,7 +64,7 @@ public class IrsaliyeTalepListeActivity extends Activity {
         String z = o.optString("zaman");
         if (z.length() >= 16) z = z.substring(8, 10) + "." + z.substring(5, 7) + " " + z.substring(11, 16);
         StringBuilder alt = new StringBuilder("No ").append(o.optInt("id")).append(" · ").append(z).append(" · ")
-                .append("planli".equals(o.optString("tur")) ? "Planlı (" + o.optString("siparisler").replace("|", " ").replace(";", ", ") + ")" : "iade".equals(o.optString("tur")) ? "İADE" : "Plansız")
+                .append("planli".equals(o.optString("tur")) ? "Planlı (" + o.optString("siparisler").replace("|", " ").replace(";", ", ") + ")" : "iade".equals(o.optString("tur")) ? "İADE" : "satis".equals(o.optString("tur")) ? "TOPTAN SATIŞ" : "Plansız")
                 .append("\nİrsaliye no ").append(o.optString("belgeNo")).append(" · ").append(o.optInt("satirSayisi")).append(" kalem · ")
                 .append(Ui.para(o.optDouble("tutar"))).append(" ₺ · ").append(o.optString("olusturan"));
         if (!o.isNull("redSebebi") && o.optString("redSebebi").length() > 0) alt.append("\nSebep: ").append(o.optString("redSebebi"));

@@ -10,6 +10,8 @@ namespace Butcem.Api.Features;
 ///   planlı  : tedarikçiye verilmiş açık siparişlere (SIPARISLER, sip_tip 1) karşı mal kabul.
 ///   plansız : siparişe bağlı olmayan serbest irsaliye.
 ///   iade    : toptan alış iade irsaliyesi, tedarikçiye geri gönderilen mal (onayda Faturalar.AlisIadeIrsaliyesi, evrak tipi 1, iade).
+///   satis   : toptan satış irsaliyesi, müşteriye çıkan mal (onayda Faturalar.SatisIrsaliyesi, evrak tipi 1, normal). Fiyat KDV hariç
+///             saklanır; terminal KDV dahil gönderirse (kdvDahil) talep oluşurken KDV'den arındırılır.
 /// Talep Mikro'ya yazılmadan ButcemApp.AlisIrsaliyeTalepleri'nde bekler. Onay yetkisi olan (merkez) miktarı ve fiyatı düzeltip
 /// onaylayınca Faturalar.AlisIrsaliyesi ile Mikro'ya toptan alış irsaliyesi (STOK_HAREKETLERI, evrak tipi 13) yazılır.
 ///
@@ -22,11 +24,11 @@ namespace Butcem.Api.Features;
 /// </summary>
 public static class AlisIrsaliyeTalepleri
 {
-    public const string Planli = "planli", Plansiz = "plansiz", Iade = "iade", Seri = "AIT";
+    public const string Planli = "planli", Plansiz = "plansiz", Iade = "iade", Satis = "satis", Seri = "AIT";
     private static readonly Guid Bos = Guid.Empty;
 
     public sealed record Siparis(string Seri, int Sira);
-    public sealed record SatirIstek(string Urun, decimal Miktar, decimal? BirimFiyat);
+    public sealed record SatirIstek(string Urun, decimal Miktar, decimal? BirimFiyat, bool KdvDahil = false);
     public sealed record Istek(string? Tur, string CariKod, int DepoNo, DateTime? Tarih, string? BelgeNo, DateTime? BelgeTarih,
                                List<Siparis>? Siparisler, List<SatirIstek> Satirlar);
     public sealed record Sonuc(int Id, string Seri, int Sira, decimal Toplam);
@@ -98,16 +100,19 @@ public static class AlisIrsaliyeTalepleri
             return Results.Ok(SiparisSatirlari(conn, null, cari.Trim(), depo, Ayristir(siparis), false));
         });
 
-        g.MapPost("/", (Istek istek, HttpRequest req, ClaimsPrincipal user, Db db, IslemLogu log) =>
+        g.MapPost("/", (Istek istek, HttpRequest req, ClaimsPrincipal user, Db db, IConfiguration config, IslemLogu log) =>
         {
             user.DepoYetkisi(istek.DepoNo);
+            // Satış irsaliyesi satış faturası yetkisiyle, diğerleri alış irsaliyesi yetkisiyle girilir.
+            var gereken = istek.Tur == Satis ? Yetkiler.SatisFatura : Yetkiler.AlisIrsaliye;
+            if (!user.HasClaim(Yetkiler.YetkiClaim, gereken)) return Results.Forbid();
             return TekrarKoruma.Calistir(req, db, "alis_irsaliye_talep", user.Id(), () =>
             {
-                var sonuc = Olustur(db, user, istek);
+                var sonuc = Olustur(db, user, istek, config);
                 log.Yaz(user.Id(), "alis_irsaliye_talep", new { istek, sonuc });
                 return sonuc;
             });
-        }).RequireYetki(Yetkiler.AlisIrsaliye);
+        }).RequireYetki(Yetkiler.AlisIrsaliye, Yetkiler.SatisFatura);
 
         g.MapGet("/", (string? durum, int? depo, DateTime? bas, ClaimsPrincipal user, Db db) =>
         {
@@ -215,10 +220,10 @@ public static class AlisIrsaliyeTalepleri
             """, p, tx).ToList();
     }
 
-    public static Sonuc Olustur(Db db, ClaimsPrincipal user, Istek istek)
+    public static Sonuc Olustur(Db db, ClaimsPrincipal user, Istek istek, IConfiguration? config = null)
     {
-        var tur = istek.Tur switch { Planli => Planli, Iade => Iade, _ => Plansiz };
-        if (string.IsNullOrWhiteSpace(istek.CariKod)) throw new IslemHatasi("Tedarikçi seçin.");
+        var tur = istek.Tur switch { Planli => Planli, Iade => Iade, Satis => Satis, _ => Plansiz };
+        if (string.IsNullOrWhiteSpace(istek.CariKod)) throw new IslemHatasi(tur == Satis ? "Müşteri seçin." : "Tedarikçi seçin.");
         if (istek.Satirlar is not { Count: > 0 }) throw new IslemHatasi("En az bir ürün ekleyin.");
         if (istek.Satirlar.Count > 500) throw new IslemHatasi("Bir irsaliyede en fazla 500 satır olabilir.");
         if (istek.Satirlar.Any(s => s.Miktar <= 0 || s.Miktar > 1_000_000)) throw new IslemHatasi("Miktar sıfırdan büyük olmalı.");
@@ -234,13 +239,22 @@ public static class AlisIrsaliyeTalepleri
         using (var m = db.Mikro())
         {
             cariAd = m.ExecuteScalar<string?>("SELECT cari_unvan1 FROM CARI_HESAPLAR WITH (NOLOCK) WHERE cari_kod = @kod", new { kod = cariKod })?.Trim()
-                     ?? throw new IslemHatasi($"Tedarikçi bulunamadı: {cariKod}");
+                     ?? throw new IslemHatasi($"Cari bulunamadı: {cariKod}");
             var sip = SiparisSatirlari(m, null, cariKod, istek.DepoNo, siparisler, false);
             if (tur == Planli && sip.Count == 0) throw new IslemHatasi("Seçilen siparişler bu tedarikçi ve depoda bulunamadı.");
             // Aynı ürün birden fazla okutulduysa tek satırda toplanır.
             foreach (var grup in istek.Satirlar.GroupBy(s => MikroEvrak.Stok(m, null, s.Urun).Kod))
             {
                 var stok = MikroEvrak.Stok(m, null, grup.Key);
+                if (tur == Satis)
+                {
+                    var g = grup.FirstOrDefault(s => s.BirimFiyat is > 0)
+                            ?? throw new IslemHatasi($"{stok.Ad.Trim()}: satış fiyatı yok, fiyat yazın.");
+                    var sf = g.BirimFiyat!.Value;
+                    if (g.KdvDahil) sf /= 1 + Faturalar.KdvOrani(config!, stok.VergiPntr) / 100;
+                    satirlar.Add((stok, grup.Sum(s => s.Miktar), Math.Round(sf, 4)));
+                    continue;
+                }
                 var fiyat = grup.Select(s => s.BirimFiyat).FirstOrDefault(f => f is > 0)
                             ?? sip.FirstOrDefault(s => s.StokKodu == stok.Kod && s.Fiyat > 0)?.Fiyat
                             ?? MikroEvrak.SonAlisFiyati(m, null, stok.Kod, tarih);
@@ -341,7 +355,10 @@ public static class AlisIrsaliyeTalepleri
         {
             var siparisler = Ayristir([t.Siparisler]);
             var belge = string.IsNullOrWhiteSpace(istek.BelgeNo) ? t.BelgeNo : istek.BelgeNo.Trim();
-            if (t.Tur == Iade)
+            if (t.Tur == Satis)
+                sonuc = Faturalar.SatisIrsaliyesi(yazici, config, new Faturalar.IrsaliyeIstek(t.CariKod, t.Depo, tarih, belge, null,
+                    yazilacak.Select(s => new Faturalar.SatirIstek(s.StokKodu, s.OnayMiktar!.Value, s.OnayFiyat!.Value, null)).ToList()));
+            else if (t.Tur == Iade)
                 sonuc = Faturalar.AlisIadeIrsaliyesi(yazici, config, new Faturalar.IrsaliyeIstek(t.CariKod, t.Depo, tarih, belge, null,
                     yazilacak.Select(s => new Faturalar.SatirIstek(s.StokKodu, s.OnayMiktar!.Value, s.OnayFiyat!.Value, null)).ToList()));
             else
