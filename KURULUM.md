@@ -361,6 +361,12 @@ Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanı
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 
+### 2c-12. Sipariş onayında ürün bilgileri (v0.16.15)
+
+Sipariş onayı ekranında bir talep açılınca her ürünün altında, siparişi veren şube için Mikro'dan canlı olarak: şube stoğu
+(ve yoldaki sipariş), önerilen miktar ve son 28 gün satışı, son giriş (tarih, miktar, kimden) ve o günden beri satılan,
+son çıkış (satış / sevk), son iade (müşteriden / tedarikçiye) ve diğer şubelerin stoğu görünür. Planlı ve plansız ikisinde de.
+
 ### 2c-11. Toptan satış irsaliyesi (v0.16.14, APK 0.13.6)
 
 Terminalde Satış menüsündeki **Toptan satış irsaliyesi** kutusu açıldı. Müşteri seçilir, ürünler okutulur, fiyat KDV dahil

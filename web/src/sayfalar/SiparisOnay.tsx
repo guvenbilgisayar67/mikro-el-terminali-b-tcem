@@ -20,6 +20,28 @@ const DURUM: Record<Ozet["durum"], string> = { bekliyor: "Onay bekliyor", onayla
 const TUR: Record<Ozet["tur"], string> = { planli: "Planlı", plansiz: "Plansız" };
 const n = (s: string) => sayiOku(s) || 0;
 
+/** Satırın canlı Mikro bilgisi (talebin şubesi için). */
+type Bilgi = {
+  satis: number; stok: number; acik: number; miktar: number; sonGiris: string | null; sonGirisMiktar: number | null; sonGiristenCikan: number | null;
+  kaynakAd: string; sonCikis: string | null; sonCikisTur: string | null; sonIade: string | null; sonIadeTur: string | null; sonIadeMiktar: number | null;
+  depolar: { depo: number; ad: string; stok: number; kendi: boolean }[] | null;
+};
+
+function BilgiSatiri({ b, birim, sube }: { b: Bilgi | undefined; birim: string; sube: string }) {
+  if (!b) return null;
+  const digerleri = (b.depolar ?? []).filter((x) => !x.kendi && x.stok !== 0).map((x) => `${x.ad} ${miktar(x.stok)}`);
+  return (
+    <div className="siparis-bilgi">
+      <span><b>{sube}</b> stok <b className={b.stok <= 0 ? "eksi" : ""}>{miktar(b.stok)}</b> {birim}{b.acik > 0 ? ` · yoldaki sipariş ${miktar(b.acik)}` : ""}</span>
+      <span>Önerilen <b>{miktar(b.miktar)}</b> · 28 günde {miktar(b.satis)} satış</span>
+      <span>Son giriş {b.sonGiris ? <><b>{tarih(b.sonGiris)}</b> · {miktar(b.sonGirisMiktar)} {birim}{b.kaynakAd ? ` · ${b.kaynakAd}` : ""} · o günden beri satılan <b>{miktar(b.sonGiristenCikan)}</b></> : "yok (1 yıl)"}</span>
+      <span>Son çıkış {b.sonCikis ? <><b>{tarih(b.sonCikis)}</b> ({b.sonCikisTur === "sevk" ? "sevk" : "satış"})</> : "yok"}</span>
+      <span>Son iade {b.sonIade ? <><b>{tarih(b.sonIade)}</b> · {miktar(b.sonIadeMiktar)} {birim} ({b.sonIadeTur === "alis_iade" ? "tedarikçiye" : "müşteriden"})</> : "yok"}</span>
+      {digerleri.length > 0 && <span>Diğer şubeler: {digerleri.join(" · ")}</span>}
+    </div>
+  );
+}
+
 /** Mağazaların (terminalden) verdiği sipariş talepleri: patron miktarları düzeltir, onaylar, Mikro'ya aktarılır. */
 export default function SiparisOnay({ onayYetkisi }: { onayYetkisi: boolean }) {
   const [durum, setDurum] = useState<string>("bekliyor");
@@ -59,6 +81,7 @@ export default function SiparisOnay({ onayYetkisi }: { onayYetkisi: boolean }) {
 
 function TalepDetay({ id, onayYetkisi, bitti }: { id: number; onayYetkisi: boolean; bitti: () => void }) {
   const d = useVeri<Detay>(`/api/siparis-talep/${id}`);
+  const bilgi = useVeri<Record<string, Bilgi>>(`/api/siparis-talep/${id}/bilgi`);
   const [duzen, setDuzen] = useState<Record<number, Duzen>>({});
   const [ekler, setEkler] = useState<Ek[]>([]);
   const [barkod, setBarkod] = useState("");
@@ -152,6 +175,7 @@ function TalepDetay({ id, onayYetkisi, bitti }: { id: number; onayYetkisi: boole
       {talep.redSebebi && <p className="not">Red sebebi: {talep.redSebebi}</p>}
       {talep.evraklar && <p className="not">Mikro siparişleri: {talep.evraklar}{talep.onaylayan ? ` · onaylayan ${talep.onaylayan}` : ""}</p>}
       <MesajKutusu mesaj={mesaj} />
+      {bilgi.yukleniyor && <p className="not">Stok, son giriş / çıkış / iade bilgileri Mikro'dan getiriliyor…</p>}
       <table>
         <thead><tr><th>Ürün</th><th>Kime</th><th className="s">Öneri</th><th className="s">İstenen</th><th className="s">Onay</th><th className="s">Son alış</th></tr></thead>
         <tbody>
@@ -159,7 +183,8 @@ function TalepDetay({ id, onayYetkisi, bitti }: { id: number; onayYetkisi: boole
             const yazildi = s.sira != null;
             return (
               <tr key={s.id}>
-                <td>{s.urunAdi}<br /><small className="not">{s.stokKodu}</small></td>
+                <td>{s.urunAdi}<br /><small className="not">{s.stokKodu}</small>
+                  <BilgiSatiri b={bilgi.veri?.[s.stokKodu]} birim={s.birim} sube={talep.depoAdi || `Depo ${talep.depo}`} /></td>
                 <td>
                   {kaynakAd(s) || <b>Kaynağı bilinmiyor</b>}<br /><small className="not">{s.kaynakTur === "depo" ? `Depo ${kaynakKod(s)}` : kaynakKod(s)}{yazildi ? ` · ${s.seri} ${s.sira}` : ""}</small>
                   {acik && !yazildi && !kaynakKod(s) && (

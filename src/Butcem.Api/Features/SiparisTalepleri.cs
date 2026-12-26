@@ -88,6 +88,25 @@ public static class SiparisTalepleri
 
         g.MapGet("/{id:int}", (int id, ClaimsPrincipal user, Db db) => Results.Ok(DetayOku(db, user, id)));
 
+        // Onay ekranı için her satırın canlı bilgisi (Mikro'dan, talebin deposu): stok, önerilen, son giriş, son girişten bu yana
+        // çıkan, son çıkış, son iade ve diğer depoların stoğu. Detaydan ayrı yüklenir ki liste hemen açılsın.
+        g.MapGet("/{id:int}/bilgi", (int id, ClaimsPrincipal user, Db db, IConfiguration config) =>
+        {
+            var d = DetayOku(db, user, id);
+            using var conn = db.Mikro();
+            var sonuc = new Dictionary<string, object>();
+            foreach (var kod in d.Satirlar.Select(x => x.StokKodu).Distinct())
+            {
+                try
+                {
+                    var o = Siparisler.Hesapla(conn, d.Talep.Depo, Siparisler.Gecmis(null), Siparisler.Gun(null), kod).Single();
+                    sonuc[kod] = o with { Depolar = Siparisler.DepoStoklari(conn, config, kod, d.Talep.Depo) };
+                }
+                catch (IslemHatasi) { } // pasif / siparişi durdurulmuş ürün: bilgi gösterilmez
+            }
+            return Results.Ok(sonuc);
+        });
+
         g.MapPost("/{id:int}/onayla", (int id, OnayIstek istek, ClaimsPrincipal user, Db db, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {
             var sonuc = Onayla(db, yazici, config, user, id, istek);
