@@ -43,12 +43,16 @@ public static class Karlilik
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/karlilik", (DateOnly bas, DateOnly bit, Kirilim? kirilim, SatisRaporu.Tur? tur, int? depo, int? ilk,
+                                     string? anagrup, string? reyon, string? marka,
                                      ClaimsPrincipal user, Db db) =>
         {
             if (bit < bas) return Results.BadRequest("Bitiş tarihi başlangıçtan önce olamaz.");
             if (bit.DayNumber - bas.DayNumber > 400) return Results.BadRequest("En fazla 400 günlük aralık sorgulanabilir.");
             if (user.MagazaKullanicisi()) depo = user.Depo();
 
+            // "-" = grupsuz / reyonsuz / markasız (boş kod sorgu dizgisinde taşınamıyor).
+            static string? Kod(string? x) => x == "-" ? "" : string.IsNullOrWhiteSpace(x) ? null : x;
+            anagrup = Kod(anagrup); reyon = Kod(reyon); marka = Kod(marka);
             var k = kirilim ?? Kirilim.Anagrup;
             var (anahtar, ad, join) = k switch
             {
@@ -109,6 +113,9 @@ public static class Karlilik
                 LEFT JOIN STOKLAR st WITH (NOLOCK) ON st.sto_kod = d.kod
                 {join}
                 WHERE d.satis = 1
+                  AND (@anagrup IS NULL OR ISNULL(st.sto_anagrup_kod, '') = @anagrup)
+                  AND (@reyon IS NULL OR ISNULL(st.sto_reyon_kodu, '') = @reyon)
+                  AND (@marka IS NULL OR ISNULL(st.sto_marka_kodu, '') = @marka)
                 """;
 
             using var conn = db.Mikro();
@@ -117,6 +124,8 @@ public static class Karlilik
                 bas = bas.ToDateTime(TimeOnly.MinValue),
                 bitSonrasi = bit.AddDays(1).ToDateTime(TimeOnly.MinValue),
                 depo,
+                // Panelde bir satıra tıklanınca içine girilir: o grubun / reyonun / markanın ürünleri.
+                anagrup, reyon, marka,
             }, commandTimeout: 300).ToList();
 
             var satirlar = ham.GroupBy(h => h.Anahtar).Select(g =>

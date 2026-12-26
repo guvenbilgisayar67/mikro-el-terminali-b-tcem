@@ -334,3 +334,11 @@ main .tedarikci-tablo { display: table; }
 .siparis-bilgi { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--soluk, #64748b); line-height: 1.45; }
 .siparis-bilgi b { color: var(--yazi, #0f172a); font-weight: 600; }
 .siparis-bilgi b.eksi { color: var(--hata); }
+
+/* Karlılık: tıklanınca içine girme izi ve sıralanır başlıklar */
+.filtre-izi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.filtre-izi .pill { display: inline-flex; align-items: center; gap: 4px; }
+th.siralanir { cursor: pointer; user-select: none; }
+th.siralanir:hover { color: var(--yazi); }
+.yatay-satir.tiklanir { cursor: pointer; }
+.yatay-satir.tiklanir:hover b { text-decoration: underline; }

@@ -361,6 +361,12 @@ Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanı
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 
+### 2c-13. Karlılıkta içine girme ve sıralama (v0.16.17)
+
+Karlılık analizinde tablodaki bir satıra ya da soldaki çubuğa tıklayınca içine girilir: ana grup, reyon, marka → o grubun
+ürünleri; mağaza, gün → o mağazanın / günün ana grupları. Üstte seçilenler görünür, "← Tümü" ya da × ile geri çıkılır.
+Tablonun sütun başlıklarına tıklayınca sıralanır (tekrar tıklayınca ters).
+
 ### 2c-12. Sipariş onayında ürün bilgileri (v0.16.15)
 
 Sipariş onayı ekranında bir talep açılınca her ürünün altında, siparişi veren şube için Mikro'dan canlı olarak: şube stoğu
