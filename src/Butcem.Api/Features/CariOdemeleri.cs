@@ -50,6 +50,13 @@ public static class CariOdemeleri
             {
                 Kasalar = conn.Query<KasaIslemleri.Hesap>("SELECT kas_kod AS Kod, kas_isim AS Ad FROM KASALAR WITH (NOLOCK) WHERE ISNULL(kas_iptal, 0) = 0 ORDER BY kas_kod"),
                 Bankalar = conn.Query<KasaIslemleri.Hesap>("SELECT ban_kod AS Kod, ban_ismi AS Ad FROM BANKALAR WITH (NOLOCK) WHERE ISNULL(ban_iptal, 0) = 0 ORDER BY ban_kod"),
+                // Firmanın kredi kartları (Mikro: Firma kredi kartı tanımları). Kartla ödeme yalnız listede işaretlenir.
+                Kartlar = conn.Query<KasaIslemleri.Hesap>("""
+                    SELECT fkk_kod AS Kod, LTRIM(RTRIM(fkk_isim)) + CASE WHEN ISNULL(fkk_kartno, '') = '' THEN '' ELSE ' · ' + RIGHT(fkk_kartno, 4) END AS Ad
+                    FROM FIRMA_KREDI_KARTI_TANIMLARI WITH (NOLOCK)
+                    WHERE ISNULL(fkk_iptal, 0) = 0 AND ISNULL(fkk_durumu, 0) = 0
+                    ORDER BY fkk_isim
+                    """),
             });
         });
 
@@ -147,6 +154,7 @@ public static class CariOdemeleri
         if (tutar <= 0) throw new IslemHatasi("Tutar sıfırdan büyük olmalı.");
         var hesap = string.IsNullOrWhiteSpace(istek.HesapKod) ? o.HesapKod : istek.HesapKod.Trim();
         var mikroya = o.CariKod is not null && o.Sekil != Kart;
+        if (o.Sekil == Kart && string.IsNullOrEmpty(hesap)) throw new IslemHatasi("Ödemenin yapıldığı kredi kartını seçin.");
         if (mikroya && string.IsNullOrEmpty(hesap))
             throw new IslemHatasi(o.Sekil == Nakit ? "Ödemenin çıkacağı kasayı seçin." : "Ödemenin yapılacağı bankayı seçin.");
         var vade = (istek.CekVade ?? o.CekVade ?? DateTime.Today).Date;

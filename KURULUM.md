@@ -370,7 +370,9 @@ seçilince bir önceki ayın son günündeki bakiye gösterilir ve tutara yazıl
 "Mikro'da kayıtlı değil" işaretlenerek serbest yazılır; bunlar hiçbir zaman Mikro'ya yazılmaz.
 "Kaydet" yalnız listeye kaydeder. "Öde ve Mikro'ya işle" bugünün tarihiyle Mikro'ya yazar: havale → seçilen bankadan tediye
 makbuzu, nakit → seçilen kasadan ödeme fişi, çek → banka hesabından firma çeki (çek çıkış bordrosu). Kredi kartı yalnız
-"ödendi" işaretlenir. Ödenen satır ✓ ile görünür, değiştirilemez ve silinemez. Yetki: "Cari ödeme listesi" (Yönetim → kullanıcı yetkileri).
+"ödendi" işaretlenir (Mikro'daki firma kredi kartı tanımlarından kart seçilir). Her günün ve haftanın altında toplam ve
+havale / nakit / çek / kart dağılımı görünür; gün numarasına ya da hafta kutusuna tıklayarak gün seçilir, üstteki toplamlar
+seçili günlere göre değişir (v0.16.20). Ödenen satır ✓ ile görünür, değiştirilemez ve silinemez. Yetki: "Cari ödeme listesi" (Yönetim → kullanıcı yetkileri).
 
 ### 2c-14. Yeni raporlar (v0.16.18)
 

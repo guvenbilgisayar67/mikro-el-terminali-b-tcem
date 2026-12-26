@@ -20,6 +20,21 @@ const bos = (t: string): Form => ({ id: null, tarih: t, cari: null, serbest: fal
   cekNo: "", aciklama: "", bakiye: null, durum: null });
 const tl = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+/** Gün / hafta kutusunun altındaki toplam ve ödeme tiplerine göre dağılımı. */
+function Ozet({ liste, baslik }: { liste: Odeme[]; baslik?: string }) {
+  if (liste.length === 0) return baslik ? <span className="not">{baslik}<br />—</span> : null;
+  const t = (s?: Sekil) => liste.filter((o) => !s || o.sekil === s).reduce((a, o) => a + o.tutar, 0);
+  return (
+    <div className="gun-ozet">
+      <div className="gun-toplam"><span>{baslik ?? "Toplam"}</span><b>{paraTam(t())}</b></div>
+      {(["havale", "nakit", "cek", "kart"] as Sekil[]).filter((s) => t(s)).map((s) => (
+        <div key={s} className={"gun-tip s-" + s}><span>{KISA[s]}</span><span>{paraTam(t(s))}</span></div>
+      ))}
+    </div>
+  );
+}
+const KISA: Record<Sekil, string> = { havale: "Havale", nakit: "Nakit", cek: "Çek", kart: "K. kartı" };
+
 /** Ayın takvimi: günlere planlanan cari ödemeleri; ödenince Mikro'ya işlenir. */
 export default function CariOdeme() {
   const simdi = new Date();
@@ -36,11 +51,17 @@ export default function CariOdeme() {
   const gunler: string[] = [];
   for (const d = new Date(bas); d <= bit; d.setDate(d.getDate() + 1)) gunler.push(isoGun(d));
   const liste = useVeri<Odeme[]>(`/api/cari-odeme?${qs({ bas: isoGun(bas), bit: isoGun(bit), y: yenile })}`);
-  const hesaplar = useVeri<{ kasalar: Hesap[]; bankalar: Hesap[] }>("/api/cari-odeme/hesaplar");
+  const hesaplar = useVeri<{ kasalar: Hesap[]; bankalar: Hesap[]; kartlar: Hesap[] }>("/api/cari-odeme/hesaplar");
   const gunun = (g: string) => (liste.veri ?? []).filter((o) => o.tarih.slice(0, 10) === g);
+  const [secim, setSecim] = useState<string[]>([]);
   const ayinkiler = (liste.veri ?? []).filter((o) => new Date(o.tarih).getMonth() === ay.m);
-  const top = (f: (o: Odeme) => boolean) => ayinkiler.filter(f).reduce((t, o) => t + o.tutar, 0);
-  const ayDegis = (n: number) => { const d = new Date(ay.y, ay.m + n, 1); setAy({ y: d.getFullYear(), m: d.getMonth() }); setForm(null); };
+  // Üstteki toplamlar: gün seçiliyse seçili günler, değilse ayın tamamı.
+  const kapsam = secim.length ? (liste.veri ?? []).filter((o) => secim.includes(o.tarih.slice(0, 10))) : ayinkiler;
+  const top = (f: (o: Odeme) => boolean) => kapsam.filter(f).reduce((t, o) => t + o.tutar, 0);
+  const secDegis = (gs: string[]) => setSecim((s) => (gs.every((g) => s.includes(g)) ? s.filter((x) => !gs.includes(x)) : [...new Set([...s, ...gs])]));
+  const haftalar: string[][] = [];
+  for (let i = 0; i < gunler.length; i += 7) haftalar.push(gunler.slice(i, i + 7));
+  const ayDegis = (n: number) => { const d = new Date(ay.y, ay.m + n, 1); setAy({ y: d.getFullYear(), m: d.getMonth() }); setForm(null); setSecim([]); };
 
   // Mikro carisi seçilince ya da tarih değişince: bir önceki ay sonu bakiyesi; tutar boşsa öneri yazılır.
   const cariKod = form?.cari?.kod, formTarih = form?.tarih;
@@ -96,7 +117,7 @@ export default function CariOdeme() {
   }
 
   const kilitli = form?.durum != null && form.durum !== "plan";
-  const hesapListesi = form?.sekil === "nakit" ? hesaplar.veri?.kasalar : hesaplar.veri?.bankalar;
+  const hesapListesi = form?.sekil === "nakit" ? hesaplar.veri?.kasalar : form?.sekil === "kart" ? hesaplar.veri?.kartlar : hesaplar.veri?.bankalar;
 
   return (
     <section className="odeme-takvim">
@@ -117,31 +138,42 @@ export default function CariOdeme() {
       <YazmaDurumu />
       <MesajKutusu mesaj={mesaj} />
       <Durum hata={liste.hata} yukleniyor={liste.yukleniyor && !liste.veri} />
-      <div className="kartlar">
-        <Kart baslik="Bu ay planlanan" deger={`${paraTam(top(() => true))} ₺`} alt={`${ayinkiler.length} ödeme`} />
-        <Kart baslik="Ödenen" deger={`${paraTam(top((o) => o.durum === "odendi"))} ₺`} degerSinif="yesil" />
-        <Kart baslik="Bekleyen" deger={`${paraTam(top((o) => o.durum !== "odendi"))} ₺`} />
-        <Kart baslik="Havale · Nakit · Çek · Kart" deger={<small>{(["havale", "nakit", "cek", "kart"] as Sekil[]).map((s) => paraTam(top((o) => o.sekil === s))).join(" · ")}</small>} />
+      <div className="secim-bilgi">
+        {secim.length
+          ? <><b>Seçili {secim.length} gün</b> ({secim.slice().sort().map((g) => +g.slice(8)).join(", ")}) <button className="ikincil" onClick={() => setSecim([])}>Seçimi temizle</button></>
+          : <span className="not">Toplamlar ayın tamamı için. Günün numarasına ya da hafta toplamına tıklayarak gün seçin; üstte yalnız seçilenlerin toplamı görünür.</span>}
+      </div>
+      <div className="kartlar bes">
+        <Kart baslik={secim.length ? "Seçili günler toplamı" : "Bu ay toplam"} deger={`${paraTam(top(() => true))} ₺`}
+          alt={`${kapsam.length} ödeme · ödenen ${paraTam(top((o) => o.durum === "odendi"))} · bekleyen ${paraTam(top((o) => o.durum !== "odendi"))}`} />
+        {(["havale", "nakit", "cek", "kart"] as Sekil[]).map((s) => (
+          <Kart key={s} baslik={SEKIL[s]} deger={`${paraTam(top((o) => o.sekil === s))} ₺`} alt={`${kapsam.filter((o) => o.sekil === s).length} ödeme`} />
+        ))}
       </div>
       <div className="takvim-duzen">
         <div className="takvim">
           {GUNLER.map((g) => <div key={g} className="takvim-gb">{g}</div>)}
-          {gunler.map((g) => {
+          <div className="takvim-gb">Hafta</div>
+          {haftalar.map((h) => [...h.map((g) => {
             const ici = gunun(g);
             const disarida = new Date(g).getMonth() !== ay.m;
             return (
-              <div key={g} className={"takvim-gun" + (disarida ? " disarida" : "") + (g === bugun() ? " bugun" : "") + (form?.tarih === g && !form.id ? " secili" : "")}>
-                <div className="takvim-no"><b>{+g.slice(8)}</b>{ici.length > 0 && <span>{paraTam(ici.reduce((t, o) => t + o.tutar, 0))}</span>}</div>
+              <div key={g} className={"takvim-gun" + (disarida ? " disarida" : "") + (g === bugun() ? " bugun" : "") + (form?.tarih === g && !form.id ? " secili" : "") + (secim.includes(g) ? " isaretli" : "")}>
+                <button className="takvim-no" title="Günü seç / bırak" onClick={() => secDegis([g])}><b>{+g.slice(8)}</b>{secim.includes(g) && <span>✓ seçili</span>}</button>
                 {ici.map((o) => (
-                  <button key={o.id} className={`takvim-odeme ${o.sekil}${o.cariKod ? "" : " serbest"}${form?.id === o.id ? " secili" : ""}`} onClick={() => ac(o)}
+                  <button key={o.id} className={`takvim-odeme s-${o.sekil}${o.cariKod ? "" : " serbest"}${form?.id === o.id ? " secili" : ""}`} onClick={() => ac(o)}
                     title={`${o.cariAd} · ${SEKIL[o.sekil]} · ${para(o.tutar)} TL${o.durum === "odendi" ? " · ödendi" : ""}`}>
                     <span>{o.cariAd}</span><i>{paraTam(o.tutar)}{o.durum === "odendi" ? " ✓" : ""}</i>
                   </button>
                 ))}
                 <button className="takvim-ekle" onClick={() => { setMesaj(null); setForm(bos(g)); }}>+ ekle</button>
+                <Ozet liste={ici} />
               </div>
             );
-          })}
+          }),
+          <button key={"h" + h[0]} className={"takvim-hafta" + (h.some((g) => secim.includes(g)) && h.filter((g) => new Date(g).getMonth() === ay.m).every((g) => secim.includes(g)) ? " isaretli" : "")} title="Haftanın günlerini seç / bırak" onClick={() => secDegis(h.filter((g) => new Date(g).getMonth() === ay.m))}>
+            <Ozet liste={h.flatMap(gunun)} baslik="Hafta" />
+          </button>])}
         </div>
         {form && (
           <aside className="odeme-panel">
@@ -164,10 +196,10 @@ export default function CariOdeme() {
                 {(Object.keys(SEKIL) as Sekil[]).map((s) => <option key={s} value={s}>{SEKIL[s]}</option>)}
               </select>
             </Alan>
-            {form.sekil !== "kart" && !form.serbest && (
-              <Alan etiket={form.sekil === "nakit" ? "Kasa" : form.sekil === "cek" ? "Çekin banka hesabı" : "Banka"}>
+            {!form.serbest && (
+              <Alan etiket={form.sekil === "nakit" ? "Kasa" : form.sekil === "cek" ? "Çekin banka hesabı" : form.sekil === "kart" ? "Kredi kartı" : "Banka"}>
                 <select value={form.hesapKod} disabled={kilitli} onChange={(e) => setForm({ ...form, hesapKod: e.target.value })}>
-                  <option value="">Öderken seçilecek</option>
+                  <option value="">{form.sekil === "kart" && hesaplar.veri && !hesaplar.veri.kartlar.length ? "Mikro'da tanımlı kart yok" : "Öderken seçilecek"}</option>
                   {hesapListesi?.map((h) => <option key={h.kod} value={h.kod}>{h.kod} · {h.ad}</option>)}
                 </select>
               </Alan>

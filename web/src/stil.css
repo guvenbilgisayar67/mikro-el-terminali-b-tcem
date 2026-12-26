@@ -348,21 +348,21 @@ td.kisalt { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-s
 /* Cari ödeme listesi: ay takvimi */
 .odeme-takvim .ay-adi { font-size: 16px; min-width: 120px; text-align: center; }
 .takvim-duzen { display: flex; gap: 14px; align-items: flex-start; }
-.takvim { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.takvim { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, .9fr); gap: 6px; }
 .takvim-gb { font-size: 11px; color: var(--soluk); text-transform: uppercase; padding: 0 4px; }
 .takvim-gun { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 10px; min-height: 112px; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
 .takvim-gun.disarida { opacity: .45; }
 .takvim-gun.bugun { border: 2px solid var(--vurgu); }
 .takvim-gun.secili { outline: 2px solid var(--mavi); }
-.takvim-no { display: flex; justify-content: space-between; align-items: baseline; }
+.takvim-no { display: flex; justify-content: space-between; align-items: baseline; border: 0; background: none; padding: 0; cursor: pointer; color: var(--yazi); width: 100%; text-align: left; }
 .takvim-no span { font-size: 11px; color: var(--soluk); }
 .takvim-odeme { display: flex; justify-content: space-between; gap: 4px; width: 100%; border: 0; border-radius: 6px; padding: 3px 5px; font-size: 11px; text-align: left; cursor: pointer; color: var(--yazi); }
 .takvim-odeme span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .takvim-odeme i { font-style: normal; font-weight: 600; white-space: nowrap; }
-.takvim-odeme.havale { background: var(--mavi-zemin); }
-.takvim-odeme.nakit { background: var(--vurgu-acik); }
-.takvim-odeme.cek { background: var(--turuncu-zemin); }
-.takvim-odeme.kart { background: var(--mor-zemin); }
+.takvim-odeme.s-havale { background: var(--mavi-zemin); }
+.takvim-odeme.s-nakit { background: var(--vurgu-acik); }
+.takvim-odeme.s-cek { background: var(--turuncu-zemin); }
+.takvim-odeme.s-kart { background: var(--mor-zemin); }
 .takvim-odeme.serbest { background: transparent; border: 1px dashed var(--cizgi); }
 .takvim-odeme.secili { outline: 2px solid var(--mavi); }
 .takvim-ekle { margin-top: auto; align-self: flex-start; border: 0; background: none; color: var(--vurgu); font-size: 11px; padding: 0; cursor: pointer; }
@@ -375,3 +375,16 @@ td.kisalt { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-s
 .odeme-panel .dugmeler { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
 .odeme-panel .baglanti { border: 0; background: none; color: var(--vurgu); padding: 0; cursor: pointer; text-decoration: underline; }
 @media (max-width: 1100px) { .takvim-duzen { flex-direction: column; } .odeme-panel { width: 100%; position: static; } }
+.takvim-no span { color: var(--mavi); font-weight: 600; }
+.takvim-gun.isaretli { background: var(--mavi-zemin); border-color: var(--mavi); }
+.takvim-hafta { background: var(--gri-zemin); border: 1px solid var(--cizgi); border-radius: 10px; padding: 6px; text-align: left; cursor: pointer; color: var(--yazi); display: flex; align-items: flex-end; }
+.takvim-hafta.isaretli { background: var(--mavi-zemin); border-color: var(--mavi); }
+.takvim-hafta .gun-ozet { width: 100%; }
+.gun-ozet { border-top: 1px solid var(--cizgi-acik); padding-top: 3px; font-size: 10.5px; }
+.gun-toplam, .gun-tip { display: flex; justify-content: space-between; gap: 4px; }
+.gun-toplam b { font-size: 12px; }
+.gun-tip { color: var(--soluk); }
+.gun-tip.s-havale span:first-child { color: var(--mavi); } .gun-tip.s-nakit span:first-child { color: var(--vurgu); }
+.gun-tip.s-cek span:first-child { color: var(--turuncu); } .gun-tip.s-kart span:first-child { color: var(--mor); }
+.secim-bilgi { margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+.kartlar.bes { grid-template-columns: repeat(5, minmax(0, 1fr)); }
