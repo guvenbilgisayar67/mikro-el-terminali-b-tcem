@@ -57,6 +57,7 @@ public static partial class Faturalar
 
         g.MapPost("/alis", (AlisFaturaIstek istek, HttpRequest req, Db db, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {
+            if (Cihazlar.TerminalMi(req)) throw new IslemHatasi("Alış faturası el terminalinden kesilemez; terminal yalnız alış irsaliyesi girer, fatura merkez panelden kesilir.");
             user.DepoYetkisi(istek.DepoNo);
             SatirKontrol(istek.Satirlar, istek.Tarih);
             if (string.IsNullOrWhiteSpace(istek.BelgeNo)) throw new IslemHatasi("Fatura numarasını (belge no) yazın.");

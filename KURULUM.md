@@ -340,8 +340,9 @@ Eski ekran "Mağaza önerisi (tüm ürünler)" sekmesinde durur (tek mağaza, t�
 
 ### 2c-8. Terminalden alış faturası kaldırıldı (terminal 0.13.3)
 
-El terminalinde Alış menüsünde artık "Alış faturası" yok. Mağaza yalnız planlı / plansız alış irsaliyesi girer.
-İrsaliyeler merkez onayından geçerek Mikro'ya yazılır, fatura merkezde kesilir. Sunucu tarafı değişmedi.
+El terminalinde Alış menüsünde artık "Alış faturası" ve "Bekleyen irsaliye → fatura" yok (v0.16.8). Mağaza yalnız planlı / plansız alış irsaliyesi girer.
+İrsaliyeler merkez onayından geçerek Mikro'ya yazılır, fatura merkezde kesilir. Sunucu da el terminalinden gelen alış
+faturası ve irsaliye faturalaştırma isteklerini reddeder; eski APK kalmış telefonlardan da fatura kesilemez.
 
 ### 2d. Sayım
 

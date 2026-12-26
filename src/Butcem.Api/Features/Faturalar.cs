@@ -92,8 +92,9 @@ public static partial class Faturalar
                 """, new { cari = string.IsNullOrWhiteSpace(cari) ? null : cari.Trim(), depo = user.MagazaKullanicisi() ? user.Depo() : null }));
         }).RequireYetki(Yetkiler.AlisFatura);
 
-        g.MapPost("/alis/irsaliyeden", (FaturalastirIstek istek, ClaimsPrincipal user, Db db, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
+        g.MapPost("/alis/irsaliyeden", (FaturalastirIstek istek, HttpRequest req, ClaimsPrincipal user, Db db, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {
+            if (Cihazlar.TerminalMi(req)) throw new IslemHatasi("Alış faturası el terminalinden kesilemez; terminal yalnız alış irsaliyesi girer, fatura merkez panelden kesilir.");
             if (user.MagazaKullanicisi())
             {
                 using var conn = db.Mikro();
