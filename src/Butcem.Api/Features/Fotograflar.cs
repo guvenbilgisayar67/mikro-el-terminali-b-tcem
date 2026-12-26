@@ -18,7 +18,7 @@ namespace Butcem.Api.Features;
 /// </summary>
 public static class Fotograflar
 {
-    public static readonly string[] Turler = ["alis_faturasi", "alis_irsaliyesi", "satis_faturasi", "sevk", "odeme"];
+    public static readonly string[] Turler = ["alis_faturasi", "alis_irsaliyesi", "satis_faturasi", "satis_irsaliyesi", "sevk", "odeme"];
     private const string Bekleyen = "_bekleyen";
     private const int EnBuyuk = 8 * 1024 * 1024;
 

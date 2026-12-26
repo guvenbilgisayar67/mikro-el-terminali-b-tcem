@@ -122,6 +122,19 @@ public static partial class Faturalar
                 return sonuc;
             });
         }).RequireYetki(Yetkiler.SatisFatura);
+
+        // Toptan satış irsaliyesi: satış faturası gibi onaysız, doğrudan Mikro'ya (çıkış irsaliyesi, depo serisi).
+        g.MapPost("/satis-irsaliye", (IrsaliyeIstek istek, HttpRequest req, Db db, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
+        {
+            user.DepoYetkisi(istek.DepoNo);
+            SatirKontrol(istek.Satirlar, istek.Tarih);
+            return TekrarKoruma.Calistir(req, db, "satis_irsaliyesi", user.Id(), () =>
+            {
+                var sonuc = SatisIrsaliyesi(yazici, config, istek);
+                log.Yaz(user.Id(), "satis_irsaliyesi", new { istek, sonuc });
+                return sonuc;
+            });
+        }).RequireYetki(Yetkiler.SatisFatura);
     }
 
     private static void SatirKontrol(List<SatirIstek>? satirlar, DateTime? tarih)

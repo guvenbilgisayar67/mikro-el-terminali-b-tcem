@@ -82,7 +82,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     };
 
     /** Merkez onayına giden evrak (Mikro'ya onaydan sonra yazılır). */
-    private boolean onayli() { return ALIS_IRSALIYESI.equals(tur) || ALIS_IADE.equals(tur) || SATIS_IRSALIYESI.equals(tur); }
+    private boolean onayli() { return ALIS_IRSALIYESI.equals(tur) || ALIS_IADE.equals(tur); }
 
     static String ad(String tur) {
         if (ALIS_FATURASI.equals(tur)) return "Alış faturası";
@@ -97,6 +97,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         if (ALIS_FATURASI.equals(tur)) return "/api/fatura/alis";
         // Toptan alış irsaliyesi Mikro'ya doğrudan yazılmaz: merkez onayına düşer (AlisIrsaliyeTalepleri).
         if (onayli()) return "/api/alis-irsaliye-talep";
+        if (SATIS_IRSALIYESI.equals(tur)) return "/api/fatura/satis-irsaliye";
         return "/api/fatura/satis";
     }
 
@@ -449,7 +450,6 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
             JSONObject o = new JSONObject().put("cariKod", cariKod).put("depoNo", depo).put("tarih", tarih).put("satirlar", satirlar);
             if (ALIS_IRSALIYESI.equals(tur)) o.put("tur", "plansiz");
             if (ALIS_IADE.equals(tur)) o.put("tur", "iade");
-            if (SATIS_IRSALIYESI.equals(tur)) o.put("tur", "satis");
             if (belgeNo != null && belgeNo.getText().toString().trim().length() > 0) {
                 o.put("belgeNo", belgeNo.getText().toString().trim());
                 o.put("belgeTarih", tarih);

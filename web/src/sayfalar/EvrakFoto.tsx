@@ -5,7 +5,7 @@ import { Alan, Cipler, Durum, useVeri } from "../ortak";
 type Foto = { yol: string; zaman: string; kullanici: string; boyut: number };
 type Evrak = { tur: string; seri: string; sira: number; son: string; fotograflar: Foto[] };
 
-const TURLER: [string, string][] = [["", "Hepsi"], ["alis_faturasi", "Alış faturası"], ["alis_irsaliyesi", "Alış irsaliyesi"], ["satis_faturasi", "Satış faturası"], ["sevk", "Depolar arası sevk"]];
+const TURLER: [string, string][] = [["", "Hepsi"], ["alis_faturasi", "Alış faturası"], ["alis_irsaliyesi", "Alış irsaliyesi"], ["satis_faturasi", "Satış faturası"], ["satis_irsaliyesi", "Satış irsaliyesi"], ["sevk", "Depolar arası sevk"]];
 const turAdi = (t: string) => TURLER.find((x) => x[0] === t)?.[1] ?? t;
 
 /** Terminalden evraklara eklenen fotoğraflar. Mikro'ya gitmez; sunucudaki fotoğraf klasöründen okunur. */

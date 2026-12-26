@@ -200,8 +200,6 @@ final class Kuyruk {
             if ("odeme_talep".equals(tur)) return "ödeme " + r.optInt("id") + ", patron onayında";
             if ("alis_iade".equals(tur) && r.has("id"))
                 return "iade irsaliyesi " + r.optInt("id") + " merkez onayında, toplam " + Ui.para(r.optDouble("toplam")) + " ₺ (KDV hariç)";
-            if ("satis_irsaliyesi".equals(tur) && r.has("id"))
-                return "satış irsaliyesi " + r.optInt("id") + " merkez onayında, toplam " + Ui.para(r.optDouble("toplam")) + " ₺ (KDV hariç)";
             if (("alis_irsaliyesi".equals(tur) || "alis_irs_planli".equals(tur)) && r.has("id"))
                 return "irsaliye " + r.optInt("id") + " merkez onayında, toplam " + Ui.para(r.optDouble("toplam")) + " ₺ (KDV hariç)";
             if (tur != null && (tur.startsWith("alis_") || tur.startsWith("satis_")))
