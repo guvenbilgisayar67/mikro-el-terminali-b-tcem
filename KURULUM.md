@@ -627,3 +627,8 @@ hesabını ve eski yetki varsayılanlarını kontrol eder. Canlı veritabanını
 
 Kod düzeni: `src/Butcem.Api/Features` her ekranın uç noktaları, `Infrastructure` bağlantı / yetki / Mikro kodları,
 `Etiket` etiket çizimi ve yazıcı komutları (TSPL, EPL, A4), `sql` kurulum betikleri.
+
+### 2c-16. Tekrarlanan ödemeler (v0.16.22)
+
+Cari ödeme listesinde yeni ödeme eklerken "Tekrar" seçilebilir: tek sefer, her hafta (aynı gün), iki haftada bir ya da her ayın aynı günü (o gün olmayan aylarda ayın son günü), seçilen son ödeme tarihine kadar (en fazla 2 yıl). Her tarih takvimde ayrı, "↻" işaretli ödeme olarak görünür; tek tek değiştirilip ödenir. "Bu ve sonrakileri sil" tekrarın o günden sonraki ödenmemiş ödemelerini topluca siler.
+**Kurulumda `sql/01_butcem_app.sql` bir kez daha çalıştırılmalı** (CariOdemeleri tablosuna SeriId ve Tekrar sütunları eklenir; mevcut kayıtlar etkilenmez).

@@ -448,3 +448,7 @@ GO
 IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CariOdemeleri_Tarih')
     CREATE INDEX IX_CariOdemeleri_Tarih ON dbo.CariOdemeleri (Tarih);
 GO
+/* v0.16.22: tekrarlanan ödemeler (her hafta / iki haftada bir / her ay): aynı seriden üretilen satırlar SeriId ile bağlıdır. */
+IF COL_LENGTH(N'dbo.CariOdemeleri', N'SeriId') IS NULL
+    ALTER TABLE dbo.CariOdemeleri ADD SeriId int NULL, Tekrar nvarchar(10) NULL;
+GO

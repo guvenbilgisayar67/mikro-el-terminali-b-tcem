@@ -18,15 +18,15 @@ public static class CariOdemeleri
 
     public sealed record Odeme(int Id, DateTime Tarih, string? CariKod, string CariAd, string Sekil, decimal Tutar, string? HesapKod,
                                DateTime? CekVade, string? CekNo, string Aciklama, string Durum, int? MikroEvrakTip, int? MikroSira,
-                               string Olusturan, DateTime Zaman, string? Odeyen, DateTime? OdemeZamani);
+                               string Olusturan, DateTime Zaman, string? Odeyen, DateTime? OdemeZamani, int? SeriId = null, string? Tekrar = null);
     public sealed record Istek(DateTime Tarih, string? CariKod, string? CariAd, string Sekil, decimal Tutar, string? HesapKod,
-                               DateTime? CekVade, string? CekNo, string? Aciklama);
+                               DateTime? CekVade, string? CekNo, string? Aciklama, string? Tekrar = null, DateTime? TekrarBitis = null);
     public sealed record OdeIstek(string? HesapKod, DateTime? CekVade, string? CekNo, decimal? Tutar);
     public sealed record Bakiye(string CariKod, string CariAd, DateTime Tarih, decimal Tutar, decimal Oneri);
 
     private const string Secim = """
         SELECT o.Id, o.Tarih, o.CariKod, o.CariAd, o.Sekil, o.Tutar, o.HesapKod, o.CekVade, o.CekNo, o.Aciklama, o.Durum,
-               o.MikroEvrakTip, o.MikroSira, ISNULL(k.AdSoyad, '') AS Olusturan, o.Zaman, d.AdSoyad AS Odeyen, o.OdemeZamani
+               o.MikroEvrakTip, o.MikroSira, ISNULL(k.AdSoyad, '') AS Olusturan, o.Zaman, d.AdSoyad AS Odeyen, o.OdemeZamani, o.SeriId, o.Tekrar
         FROM CariOdemeleri o
         LEFT JOIN Kullanicilar k ON k.Id = o.OlusturanId
         LEFT JOIN Kullanicilar d ON d.Id = o.OdeyenId
@@ -86,16 +86,34 @@ public static class CariOdemeleri
             return Results.Ok(new Bakiye(r.Kod, (r.Ad ?? "").Trim(), gun, r.Bakiye, r.Bakiye < 0 ? -r.Bakiye : 0));
         });
 
+        // Tekrar: "hafta" (her hafta aynı gün), "2hafta", "ay" (her ay aynı gün; 31 olmayan ayda ayın son günü). Bitişe kadar her tarih
+        // ayrı satır olur, SeriId ile bağlı kalır; tek tek değiştirilip ödenebilir, "bu ve sonrakileri sil" ile topluca silinir.
         g.MapPost("/", (Istek istek, ClaimsPrincipal user, Db db, IslemLogu log) =>
         {
             var d = Dogrula(db, istek);
+            var tarihler = Tarihler(d.Tarih, istek.Tekrar, istek.TekrarBitis);
             using var conn = db.App();
-            var id = conn.ExecuteScalar<int>("""
-                INSERT INTO CariOdemeleri (Tarih, CariKod, CariAd, Sekil, Tutar, HesapKod, CekVade, CekNo, Aciklama, OlusturanId)
-                OUTPUT INSERTED.Id VALUES (@Tarih, @CariKod, @CariAd, @Sekil, @Tutar, @HesapKod, @CekVade, @CekNo, @Aciklama, @kid)
-                """, new { d.Tarih, d.CariKod, d.CariAd, d.Sekil, d.Tutar, d.HesapKod, d.CekVade, d.CekNo, Aciklama = d.Aciklama ?? "", kid = user.Id() });
-            log.Yaz(user.Id(), "cari_odeme_ekle", new { id, istek });
-            return Results.Ok(Oku(conn, id));
+            using var tx = conn.BeginTransaction();
+            int? seri = null;
+            var ilk = 0;
+            foreach (var t in tarihler)
+            {
+                var vade = d.CekVade is { } v ? v.AddDays((t - d.Tarih).TotalDays) : (DateTime?)null;
+                var id = conn.ExecuteScalar<int>("""
+                    INSERT INTO CariOdemeleri (Tarih, CariKod, CariAd, Sekil, Tutar, HesapKod, CekVade, CekNo, Aciklama, OlusturanId, SeriId, Tekrar)
+                    OUTPUT INSERTED.Id VALUES (@t, @CariKod, @CariAd, @Sekil, @Tutar, @HesapKod, @vade, @CekNo, @Aciklama, @kid, @seri, @tekrar)
+                    """, new { t, d.CariKod, d.CariAd, d.Sekil, d.Tutar, d.HesapKod, vade, d.CekNo, Aciklama = d.Aciklama ?? "", kid = user.Id(), seri,
+                               tekrar = tarihler.Count > 1 ? istek.Tekrar : null }, tx);
+                if (tarihler.Count > 1 && seri is null)
+                {
+                    seri = id;
+                    conn.Execute("UPDATE CariOdemeleri SET SeriId = @id WHERE Id = @id", new { id }, tx);
+                }
+                if (ilk == 0) ilk = id;
+            }
+            tx.Commit();
+            log.Yaz(user.Id(), "cari_odeme_ekle", new { ilk, adet = tarihler.Count, istek });
+            return Results.Ok(Oku(conn, ilk) with { });
         });
 
         g.MapPut("/{id:int}", (int id, Istek istek, ClaimsPrincipal user, Db db, IslemLogu log) =>
@@ -112,13 +130,17 @@ public static class CariOdemeleri
             return Results.Ok(Oku(conn, id));
         });
 
-        g.MapDelete("/{id:int}", (int id, ClaimsPrincipal user, Db db, IslemLogu log) =>
+        // sonrakiler=true: aynı seriden bu tarih ve sonrasındaki ödenmemiş satırlar da silinir.
+        g.MapDelete("/{id:int}", (int id, bool? sonrakiler, ClaimsPrincipal user, Db db, IslemLogu log) =>
         {
             using var conn = db.App();
-            if (conn.Execute("DELETE FROM CariOdemeleri WHERE Id = @id AND Durum = 'plan'", new { id }) == 0)
-                throw new IslemHatasi("Ödenmiş ödeme silinemez (Mikro'daki evrakı Mikro'dan iptal edin).");
-            log.Yaz(user.Id(), "cari_odeme_sil", new { id });
-            return Results.Ok();
+            var o = Oku(conn, id);
+            if (o.Durum != "plan") throw new IslemHatasi("Ödenmiş ödeme silinemez (Mikro'daki evrakı Mikro'dan iptal edin).");
+            var n = sonrakiler == true && o.SeriId is { } seri
+                ? conn.Execute("DELETE FROM CariOdemeleri WHERE SeriId = @seri AND Tarih >= @t AND Durum = 'plan'", new { seri, t = o.Tarih })
+                : conn.Execute("DELETE FROM CariOdemeleri WHERE Id = @id AND Durum = 'plan'", new { id });
+            log.Yaz(user.Id(), "cari_odeme_sil", new { id, sonrakiler, n });
+            return Results.Ok(new { silinen = n });
         });
 
         g.MapPost("/{id:int}/ode", (int id, OdeIstek istek, ClaimsPrincipal user, Db db, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
@@ -215,6 +237,25 @@ public static class CariOdemeleri
                 """, new { id, tutar, hesap, cekVade = o.Sekil == Cek ? vade : (DateTime?)null, kid = user.Id(), evrakTip, sira });
             return Oku(conn, id);
         }
+    }
+
+    private static List<DateTime> Tarihler(DateTime bas, string? tekrar, DateTime? bitis)
+    {
+        if (string.IsNullOrEmpty(tekrar) || tekrar == "yok") return [bas];
+        if (tekrar is not ("hafta" or "2hafta" or "ay")) throw new IslemHatasi("Tekrar her hafta, iki haftada bir ya da her ay olmalı.");
+        var son = (bitis ?? throw new IslemHatasi("Tekrarın bitiş tarihini seçin.")).Date;
+        if (son < bas) throw new IslemHatasi("Bitiş tarihi ilk ödemeden önce olamaz.");
+        if ((son - bas).TotalDays > 750) throw new IslemHatasi("Tekrar en fazla 2 yıl sürebilir.");
+        var liste = new List<DateTime>();
+        for (var i = 0; ; i++)
+        {
+            var t = tekrar == "ay"
+                ? new DateTime(bas.Year, bas.Month, 1).AddMonths(i) is var m ? m.AddDays(Math.Min(bas.Day, DateTime.DaysInMonth(m.Year, m.Month)) - 1) : bas
+                : bas.AddDays(i * (tekrar == "hafta" ? 7 : 14));
+            if (t > son) break;
+            liste.Add(t);
+        }
+        return liste;
     }
 
     private static string Kes(string? s, int n) => s is null ? "" : s.Length <= n ? s : s[..n];
