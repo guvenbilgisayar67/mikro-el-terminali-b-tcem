@@ -191,7 +191,7 @@ function TalepDetay({ id, onayYetkisi, bitti }: { id: number; onayYetkisi: boole
                     <CariSec deger={null} etiket="Tedarikçi seç" degisti={(c: CariOzet | null) => c && deg(s.id, { kaynakTur: "tedarikci", kaynakKod: c.kod, kaynakAd: c.unvan })} />
                   )}
                 </td>
-                <td className="s">{miktar(s.oneri)}</td>
+                <td className="s">{miktar(s.oneri ?? bilgi.veri?.[s.stokKodu]?.miktar ?? null)}</td>
                 <td className="s">{miktar(s.istenenMiktar)}</td>
                 <td className="s">
                   {acik && !yazildi
