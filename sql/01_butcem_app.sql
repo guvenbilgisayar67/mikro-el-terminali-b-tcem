@@ -421,3 +421,30 @@ CREATE TABLE dbo.UrunKoliIci (
     Zaman       datetime2 NOT NULL DEFAULT SYSDATETIME()
 );
 GO
+
+/* v0.16.19: cari ödeme listesi (panel takvimi). Planlanan ödeme; "Öde" denince Mikro'ya yazılır (havale: tediye, nakit: kasa
+   ödeme fişi, çek: firma çeki çıkış bordrosu). Kredi kartı ve Mikro'da olmayan (serbest yazılan) satırlar Mikro'ya yazılmaz. */
+IF OBJECT_ID(N'dbo.CariOdemeleri') IS NULL
+CREATE TABLE dbo.CariOdemeleri (
+    Id           int IDENTITY(1,1) PRIMARY KEY,
+    Tarih        date NOT NULL,
+    CariKod      nvarchar(25) NULL,                    -- NULL: serbest yazılan, Mikro'da olmayan
+    CariAd       nvarchar(127) NOT NULL,
+    Sekil        nvarchar(10) NOT NULL,                -- nakit, havale, kart, cek
+    Tutar        decimal(18,2) NOT NULL,
+    HesapKod     nvarchar(25) NULL,                    -- nakit: kasa, havale / çek: banka
+    CekVade      date NULL,
+    CekNo        nvarchar(25) NULL,
+    Aciklama     nvarchar(200) NOT NULL DEFAULT N'',
+    Durum        nvarchar(12) NOT NULL DEFAULT N'plan', -- plan, yaziliyor, odendi
+    MikroEvrakTip int NULL,
+    MikroSira    int NULL,
+    OlusturanId  int NULL,
+    Zaman        datetime2 NOT NULL DEFAULT SYSDATETIME(),
+    OdeyenId     int NULL,
+    OdemeZamani  datetime2 NULL
+);
+GO
+IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name = N'IX_CariOdemeleri_Tarih')
+    CREATE INDEX IX_CariOdemeleri_Tarih ON dbo.CariOdemeleri (Tarih);
+GO

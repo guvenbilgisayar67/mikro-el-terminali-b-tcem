@@ -85,9 +85,9 @@ public static class CekIslemleri
         }).RequireYetki(Yetkiler.CekCikis);
     }
 
-    private static string CekKasasi(IConfiguration config) => config["Yazma:CekKasasi"] ?? CekKasasiVarsayilan;
+    internal static string CekKasasi(IConfiguration config) => config["Yazma:CekKasasi"] ?? CekKasasiVarsayilan;
 
-    private static void TarihKontrol(DateTime? tarih)
+    internal static void TarihKontrol(DateTime? tarih)
     {
         if (tarih is { } t && t.Date > DateTime.Today) throw new IslemHatasi("İleri tarihli bordro girilemez.");
     }

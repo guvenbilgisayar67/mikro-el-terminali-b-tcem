@@ -361,6 +361,17 @@ Yönetim › Yazıcılar'dan türü **a4**, dili **PDF** olan bir yazıcı tanı
 Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
 (fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
 
+### 2c-15. Cari ödeme listesi (v0.16.19)
+
+**Önce sunucuda `sql/01_butcem_app.sql` bir kez daha çalıştırılmalı** (yeni CariOdemeleri tablosu; dosya tekrar çalıştırılabilir).
+
+Evrak → **Cari ödeme listesi**: ayın tamamı haftalara bölünmüş gün kutuları. Bir güne "+ ekle" ile ödeme girilir: Mikro'dan cari
+seçilince bir önceki ayın son günündeki bakiye gösterilir ve tutara yazılır (değiştirilebilir). Mikro'da olmayan kişi / kalem
+"Mikro'da kayıtlı değil" işaretlenerek serbest yazılır; bunlar hiçbir zaman Mikro'ya yazılmaz.
+"Kaydet" yalnız listeye kaydeder. "Öde ve Mikro'ya işle" bugünün tarihiyle Mikro'ya yazar: havale → seçilen bankadan tediye
+makbuzu, nakit → seçilen kasadan ödeme fişi, çek → banka hesabından firma çeki (çek çıkış bordrosu). Kredi kartı yalnız
+"ödendi" işaretlenir. Ödenen satır ✓ ile görünür, değiştirilemez ve silinemez. Yetki: "Cari ödeme listesi" (Yönetim → kullanıcı yetkileri).
+
 ### 2c-14. Yeni raporlar (v0.16.18)
 
 - **Stok ve etiket → Fiyatı değişenler:** tarih aralığında Mikro fiyat değişiklik fişlerine giren ürünler: barkod, ürün, eski ve

@@ -140,6 +140,7 @@ Siparisler.Map(app);
 SiparisCari.Map(app);
 SiparisTalepleri.Map(app);
 OdemeTalepleri.Map(app);
+CariOdemeleri.Map(app);
 AlisIrsaliyeTalepleri.Map(app);
 SevkTalepleri.Map(app);
 Fotograflar.Map(app);

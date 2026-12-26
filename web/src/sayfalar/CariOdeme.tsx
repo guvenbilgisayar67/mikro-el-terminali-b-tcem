@@ -1,0 +1,197 @@
+import { useEffect, useState } from "react";
+import { api, bugun, csvIndir, isoGun, para, paraTam, qs, sayiOku, tarih } from "../api";
+import { Alan, CariOzet, CariSec, Durum, Kart, Mesaj, MesajKutusu, useVeri, YazmaDurumu } from "../ortak";
+
+type Sekil = "nakit" | "havale" | "kart" | "cek";
+type Odeme = {
+  id: number; tarih: string; cariKod: string | null; cariAd: string; sekil: Sekil; tutar: number; hesapKod: string | null;
+  cekVade: string | null; cekNo: string | null; aciklama: string; durum: "plan" | "yaziliyor" | "odendi";
+  mikroEvrakTip: number | null; mikroSira: number | null; olusturan: string; odeyen: string | null; odemeZamani: string | null;
+};
+type Hesap = { kod: string; ad: string };
+type Bakiye = { cariKod: string; cariAd: string; tarih: string; tutar: number; oneri: number };
+type Form = { id: number | null; tarih: string; cari: CariOzet | null; serbest: boolean; cariAd: string; sekil: Sekil; tutar: string;
+  hesapKod: string; cekVade: string; cekNo: string; aciklama: string; bakiye: Bakiye | null; durum: Odeme["durum"] | null };
+
+const SEKIL: Record<Sekil, string> = { havale: "Havale / EFT", nakit: "Nakit", cek: "Çek", kart: "Kredi kartı" };
+const GUNLER = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+const AYLAR = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const bos = (t: string): Form => ({ id: null, tarih: t, cari: null, serbest: false, cariAd: "", sekil: "havale", tutar: "", hesapKod: "", cekVade: t,
+  cekNo: "", aciklama: "", bakiye: null, durum: null });
+const tl = (n: number) => n.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Ayın takvimi: günlere planlanan cari ödemeleri; ödenince Mikro'ya işlenir. */
+export default function CariOdeme() {
+  const simdi = new Date();
+  const [ay, setAy] = useState({ y: simdi.getFullYear(), m: simdi.getMonth() });
+  const [yenile, setYenile] = useState(0);
+  const [form, setForm] = useState<Form | null>(null);
+  const [mesaj, setMesaj] = useState<Mesaj>(null);
+  const [mesgul, setMesgul] = useState(false);
+
+  // Takvim: ayın 1'inin haftasının pazartesisinden son gününün haftasının pazarına.
+  const ilk = new Date(ay.y, ay.m, 1), son = new Date(ay.y, ay.m + 1, 0);
+  const bas = new Date(ilk); bas.setDate(1 - ((ilk.getDay() + 6) % 7));
+  const bit = new Date(son); bit.setDate(son.getDate() + (6 - ((son.getDay() + 6) % 7)));
+  const gunler: string[] = [];
+  for (const d = new Date(bas); d <= bit; d.setDate(d.getDate() + 1)) gunler.push(isoGun(d));
+  const liste = useVeri<Odeme[]>(`/api/cari-odeme?${qs({ bas: isoGun(bas), bit: isoGun(bit), y: yenile })}`);
+  const hesaplar = useVeri<{ kasalar: Hesap[]; bankalar: Hesap[] }>("/api/cari-odeme/hesaplar");
+  const gunun = (g: string) => (liste.veri ?? []).filter((o) => o.tarih.slice(0, 10) === g);
+  const ayinkiler = (liste.veri ?? []).filter((o) => new Date(o.tarih).getMonth() === ay.m);
+  const top = (f: (o: Odeme) => boolean) => ayinkiler.filter(f).reduce((t, o) => t + o.tutar, 0);
+  const ayDegis = (n: number) => { const d = new Date(ay.y, ay.m + n, 1); setAy({ y: d.getFullYear(), m: d.getMonth() }); setForm(null); };
+
+  // Mikro carisi seçilince ya da tarih değişince: bir önceki ay sonu bakiyesi; tutar boşsa öneri yazılır.
+  const cariKod = form?.cari?.kod, formTarih = form?.tarih;
+  useEffect(() => {
+    if (!cariKod || !formTarih) return;
+    let iptal = false;
+    api.get<Bakiye>(`/api/cari-odeme/bakiye?${qs({ cari: cariKod, tarih: formTarih })}`).then((b) => {
+      if (iptal) return;
+      setForm((f) => f && { ...f, bakiye: b, tutar: f.tutar || (b.oneri ? String(b.oneri).replace(".", ",") : "") });
+    }).catch(() => {});
+    return () => { iptal = true; };
+  }, [cariKod, formTarih]);
+
+  function ac(o: Odeme) {
+    setMesaj(null);
+    setForm({ id: o.id, tarih: o.tarih.slice(0, 10), cari: o.cariKod ? { kod: o.cariKod, unvan: o.cariAd } : null, serbest: !o.cariKod,
+      cariAd: o.cariAd, sekil: o.sekil, tutar: String(o.tutar).replace(".", ","), hesapKod: o.hesapKod ?? "",
+      cekVade: o.cekVade?.slice(0, 10) ?? o.tarih.slice(0, 10), cekNo: o.cekNo ?? "", aciklama: o.aciklama, bakiye: null, durum: o.durum });
+  }
+  const govde = (f: Form) => ({ tarih: f.tarih, cariKod: f.serbest ? null : f.cari?.kod ?? null, cariAd: f.serbest ? f.cariAd : f.cari?.unvan,
+    sekil: f.sekil, tutar: sayiOku(f.tutar), hesapKod: f.hesapKod || null, cekVade: f.sekil === "cek" ? f.cekVade : null,
+    cekNo: f.cekNo || null, aciklama: f.aciklama || null });
+
+  async function kaydet(sonra?: (id: number) => Promise<void>) {
+    if (!form) return;
+    setMesgul(true); setMesaj(null);
+    try {
+      const o = form.id ? await api.put<Odeme>(`/api/cari-odeme/${form.id}`, govde(form)) : await api.post<Odeme>("/api/cari-odeme", govde(form));
+      if (sonra) await sonra(o.id);
+      else { setMesaj({ tur: "bilgi", metin: `${o.cariAd}: ${para(o.tutar)} TL, ${tarih(o.tarih)} listesine kaydedildi.` }); setForm(null); }
+      setYenile((x) => x + 1);
+    } catch (e) { setMesaj({ tur: "hata", metin: (e as Error).message }); }
+    setMesgul(false);
+  }
+  async function ode() {
+    if (!form) return;
+    const mikroya = !form.serbest && form.sekil !== "kart";
+    const ad = form.serbest ? form.cariAd : form.cari?.unvan;
+    if (!window.confirm(mikroya
+      ? `${ad} için ${form.tutar} TL ${SEKIL[form.sekil].toLowerCase()} ödemesi bugünün tarihiyle Mikro'ya işlensin mi?`
+      : `${ad} ${form.tutar} TL ödendi olarak işaretlensin mi? (${form.serbest ? "Mikro'da kayıtlı değil" : "kredi kartı"}: Mikro'ya yazılmaz)`)) return;
+    await kaydet(async (id) => {
+      const o = await api.post<Odeme>(`/api/cari-odeme/${id}/ode`, { hesapKod: form.hesapKod || null, cekVade: form.sekil === "cek" ? form.cekVade : null, cekNo: form.cekNo || null });
+      setMesaj({ tur: "bilgi", metin: o.mikroSira != null ? `${o.cariAd}: ${para(o.tutar)} TL Mikro'ya işlendi (evrak ${o.mikroSira}).` : `${o.cariAd}: ödendi olarak işaretlendi.` });
+      setForm(null);
+    });
+  }
+  async function sil() {
+    if (!form?.id || !window.confirm("Bu ödeme listeden silinsin mi?")) return;
+    setMesgul(true);
+    try { await api.del(`/api/cari-odeme/${form.id}`); setForm(null); setYenile((x) => x + 1); } catch (e) { setMesaj({ tur: "hata", metin: (e as Error).message }); }
+    setMesgul(false);
+  }
+
+  const kilitli = form?.durum != null && form.durum !== "plan";
+  const hesapListesi = form?.sekil === "nakit" ? hesaplar.veri?.kasalar : hesaplar.veri?.bankalar;
+
+  return (
+    <section className="odeme-takvim">
+      <header className="sayfa-baslik">
+        <h1>Cari ödeme listesi</h1>
+        <div className="filtre">
+          <button className="ikincil" onClick={() => ayDegis(-1)}>‹</button>
+          <b className="ay-adi">{AYLAR[ay.m]} {ay.y}</b>
+          <button className="ikincil" onClick={() => ayDegis(1)}>›</button>
+          <button className="ikincil" onClick={() => { setAy({ y: simdi.getFullYear(), m: simdi.getMonth() }); setForm(null); }}>Bugün</button>
+          {ayinkiler.length > 0 && (
+            <button className="ikincil" onClick={() => csvIndir(`cari_odeme_${ay.y}_${ay.m + 1}.csv`, ["Tarih", "Cari kodu", "Cari", "Tip", "Tutar", "Durum", "Açıklama"],
+              ayinkiler.map((o) => [tarih(o.tarih), o.cariKod, o.cariAd, SEKIL[o.sekil], o.tutar, o.durum === "odendi" ? "Ödendi" : "Bekliyor", o.aciklama]))}>Excel'e aktar</button>
+          )}
+          <button onClick={() => { setMesaj(null); setForm(bos(bugun())); }}>+ Ödeme ekle</button>
+        </div>
+      </header>
+      <YazmaDurumu />
+      <MesajKutusu mesaj={mesaj} />
+      <Durum hata={liste.hata} yukleniyor={liste.yukleniyor && !liste.veri} />
+      <div className="kartlar">
+        <Kart baslik="Bu ay planlanan" deger={`${paraTam(top(() => true))} ₺`} alt={`${ayinkiler.length} ödeme`} />
+        <Kart baslik="Ödenen" deger={`${paraTam(top((o) => o.durum === "odendi"))} ₺`} degerSinif="yesil" />
+        <Kart baslik="Bekleyen" deger={`${paraTam(top((o) => o.durum !== "odendi"))} ₺`} />
+        <Kart baslik="Havale · Nakit · Çek · Kart" deger={<small>{(["havale", "nakit", "cek", "kart"] as Sekil[]).map((s) => paraTam(top((o) => o.sekil === s))).join(" · ")}</small>} />
+      </div>
+      <div className="takvim-duzen">
+        <div className="takvim">
+          {GUNLER.map((g) => <div key={g} className="takvim-gb">{g}</div>)}
+          {gunler.map((g) => {
+            const ici = gunun(g);
+            const disarida = new Date(g).getMonth() !== ay.m;
+            return (
+              <div key={g} className={"takvim-gun" + (disarida ? " disarida" : "") + (g === bugun() ? " bugun" : "") + (form?.tarih === g && !form.id ? " secili" : "")}>
+                <div className="takvim-no"><b>{+g.slice(8)}</b>{ici.length > 0 && <span>{paraTam(ici.reduce((t, o) => t + o.tutar, 0))}</span>}</div>
+                {ici.map((o) => (
+                  <button key={o.id} className={`takvim-odeme ${o.sekil}${o.cariKod ? "" : " serbest"}${form?.id === o.id ? " secili" : ""}`} onClick={() => ac(o)}
+                    title={`${o.cariAd} · ${SEKIL[o.sekil]} · ${para(o.tutar)} TL${o.durum === "odendi" ? " · ödendi" : ""}`}>
+                    <span>{o.cariAd}</span><i>{paraTam(o.tutar)}{o.durum === "odendi" ? " ✓" : ""}</i>
+                  </button>
+                ))}
+                <button className="takvim-ekle" onClick={() => { setMesaj(null); setForm(bos(g)); }}>+ ekle</button>
+              </div>
+            );
+          })}
+        </div>
+        {form && (
+          <aside className="odeme-panel">
+            <h3>{form.id ? "Ödeme" : "Yeni ödeme"} · {new Date(form.tarih).toLocaleDateString("tr-TR", { day: "numeric", month: "long", weekday: "long" })}</h3>
+            {kilitli && <p className="bilgi">Ödendi{form.durum === "odendi" ? "" : " (işleniyor)"}; değiştirilemez.</p>}
+            <Alan etiket="Ödeme günü"><input type="date" value={form.tarih} disabled={kilitli} onChange={(e) => setForm({ ...form, tarih: e.target.value })} /></Alan>
+            <label className="kutu"><input type="checkbox" checked={form.serbest} disabled={kilitli}
+              onChange={(e) => setForm({ ...form, serbest: e.target.checked, cari: null, bakiye: null })} /> Mikro'da kayıtlı değil (serbest yaz, Mikro'ya yazılmaz)</label>
+            {form.serbest
+              ? <Alan etiket="Ödenecek kişi / kalem"><input value={form.cariAd} disabled={kilitli} placeholder="ör. Kira, muhasebeci" onChange={(e) => setForm({ ...form, cariAd: e.target.value })} /></Alan>
+              : kilitli ? <Alan etiket="Cari"><span className="secilen"><b>{form.cari?.kod}</b> {form.cari?.unvan}</span></Alan>
+              : <CariSec deger={form.cari} etiket="Cari (Mikro)" degisti={(c) => setForm({ ...form, cari: c, bakiye: null, tutar: "" })} />}
+            {form.bakiye && (
+              <p className="not">{tarih(form.bakiye.tarih)} sonu bakiyesi: <b>{tl(Math.abs(form.bakiye.tutar))} TL {form.bakiye.tutar < 0 ? "(A) firmaya borcumuz" : form.bakiye.tutar > 0 ? "(B) firmanın bize borcu" : ""}</b>
+                {form.bakiye.oneri > 0 && !kilitli && <> · <button type="button" className="baglanti" onClick={() => setForm({ ...form, tutar: String(form.bakiye!.oneri).replace(".", ",") })}>tutara yaz</button></>}</p>
+            )}
+            <Alan etiket="Tutar (TL)"><input inputMode="decimal" value={form.tutar} disabled={kilitli} onChange={(e) => setForm({ ...form, tutar: e.target.value })} /></Alan>
+            <Alan etiket="Ödeme tipi">
+              <select value={form.sekil} disabled={kilitli} onChange={(e) => setForm({ ...form, sekil: e.target.value as Sekil, hesapKod: "" })}>
+                {(Object.keys(SEKIL) as Sekil[]).map((s) => <option key={s} value={s}>{SEKIL[s]}</option>)}
+              </select>
+            </Alan>
+            {form.sekil !== "kart" && !form.serbest && (
+              <Alan etiket={form.sekil === "nakit" ? "Kasa" : form.sekil === "cek" ? "Çekin banka hesabı" : "Banka"}>
+                <select value={form.hesapKod} disabled={kilitli} onChange={(e) => setForm({ ...form, hesapKod: e.target.value })}>
+                  <option value="">Öderken seçilecek</option>
+                  {hesapListesi?.map((h) => <option key={h.kod} value={h.kod}>{h.kod} · {h.ad}</option>)}
+                </select>
+              </Alan>
+            )}
+            {form.sekil === "cek" && !form.serbest && (
+              <div className="iki">
+                <Alan etiket="Çek vadesi"><input type="date" value={form.cekVade} disabled={kilitli} min={bugun()} onChange={(e) => setForm({ ...form, cekVade: e.target.value })} /></Alan>
+                <Alan etiket="Çek no"><input value={form.cekNo} disabled={kilitli} onChange={(e) => setForm({ ...form, cekNo: e.target.value })} /></Alan>
+              </div>
+            )}
+            <Alan etiket="Açıklama"><input value={form.aciklama} disabled={kilitli} onChange={(e) => setForm({ ...form, aciklama: e.target.value })} /></Alan>
+            <p className="not">{form.serbest ? "Serbest satır yalnız listede durur." : form.sekil === "kart" ? "Kredi kartı ödemesi yalnız listede işaretlenir, Mikro'ya yazılmaz."
+              : form.sekil === "havale" ? "Öde: seçilen bankadan cariye havale (tediye makbuzu) olarak Mikro'ya yazılır."
+              : form.sekil === "nakit" ? "Öde: seçilen kasadan cariye ödeme fişi olarak Mikro'ya yazılır." : "Öde: banka hesabından firma çeki, çek çıkış bordrosuyla cariye verilir."}</p>
+            <div className="dugmeler">
+              <button className="ikincil" onClick={() => setForm(null)}>Kapat</button>
+              {form.id && !kilitli && <button className="ikincil" disabled={mesgul} onClick={sil}>Sil</button>}
+              {!kilitli && <button className="ikincil" disabled={mesgul} onClick={() => kaydet()}>Kaydet</button>}
+              {!kilitli && <button disabled={mesgul} onClick={ode}>{form.serbest || form.sekil === "kart" ? "Ödendi işaretle" : "Öde ve Mikro'ya işle"}</button>}
+            </div>
+            {kilitli && form.id && <p className="not">{(liste.veri ?? []).find((o) => o.id === form.id)?.mikroSira != null ? `Mikro evrak no: ${(liste.veri ?? []).find((o) => o.id === form.id)?.mikroSira}` : "Mikro'ya yazılmadı."}</p>}
+          </aside>
+        )}
+      </div>
+    </section>
+  );
+}

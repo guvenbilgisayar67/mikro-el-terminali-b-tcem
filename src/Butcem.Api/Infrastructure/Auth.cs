@@ -43,6 +43,7 @@ public static class Yetkiler
     public const string SayimOnay = "sayim_onay";
     public const string Kasa = "kasa";
     public const string Tediye = "tediye";
+    public const string CariOdeme = "cari_odeme";
     public const string SiparisTalep = "siparis_talep";
     public const string SiparisOnay = "siparis_onay";
     public const string OdemeTalep = "odeme_talep";
@@ -73,6 +74,7 @@ public static class Yetkiler
         (SayimOnay, "Sayım düzeltme ve Mikro'ya onay"),
         (Kasa, "Kasa fişleri, bankaya yatırma, kasa föyü"),
         (Tediye, "Tediye makbuzu (havale ile ödeme)"),
+        (CariOdeme, "Cari ödeme listesi (ödeme takvimi; ödenince Mikro'ya)"),
         (OdemeTalep, "Cariye ödeme talebi (terminal; patron onayından sonra Mikro'ya)"),
         (OdemeOnay, "Ödeme talebi onayı (tutar / kasa düzeltme, Mikro'ya aktarım)"),
         (AlisIrsaliyeOnay, "Alış irsaliyesi onayı (terminalden gelen planlı / plansız irsaliye, Mikro'ya aktarım)"),
@@ -82,7 +84,7 @@ public static class Yetkiler
     public static readonly string[] Tumu = Liste.Select(x => x.Kod).ToArray();
 
     /// <summary>Evrak ekranlarında cari seçebilmek için cari aramasını açan yetkiler.</summary>
-    public static readonly string[] CariArayabilir = [CariEkstre, CekGiris, CekCikis, AlisFatura, AlisIrsaliye, SatisFatura, Siparis, SiparisTalep, SiparisOnay, Kasa, Tediye, OdemeTalep, OdemeOnay, AlisIrsaliyeOnay];
+    public static readonly string[] CariArayabilir = [CariEkstre, CekGiris, CekCikis, AlisFatura, AlisIrsaliye, SatisFatura, Siparis, SiparisTalep, SiparisOnay, Kasa, Tediye, CariOdeme, OdemeTalep, OdemeOnay, AlisIrsaliyeOnay];
 
     /// <summary>Yetkiler sütunu boşsa (eski kayıtlar) kullanıcı tipinin eski varsayılanı.</summary>
     public static string[] Varsayilan(string rol) => rol == Roller.Magaza ? [Sevk, Etiket] : Tumu;

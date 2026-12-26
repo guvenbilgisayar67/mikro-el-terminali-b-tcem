@@ -10,6 +10,7 @@ import EvrakFoto from "./sayfalar/EvrakFoto";
 import EtiketTasarim from "./sayfalar/EtiketTasarim";
 import Fatura from "./sayfalar/Fatura";
 import Fiyat from "./sayfalar/Fiyat";
+import CariOdeme from "./sayfalar/CariOdeme";
 import CariAnaliz from "./sayfalar/CariAnaliz";
 import HareketsizStok from "./sayfalar/HareketsizStok";
 import FiyatDegisenler from "./sayfalar/FiyatDegisenler";
@@ -27,7 +28,7 @@ import OdemeOnay from "./sayfalar/OdemeOnay";
 import AlisIrsaliyeOnay from "./sayfalar/AlisIrsaliyeOnay";
 import Yonetim from "./sayfalar/Yonetim";
 
-type Sayfa = "hizli" | "ciro" | "satis" | "karlilik" | "carianaliz" | "cari" | "personel" | "cek" | "cekislem" | "fatura" | "kasa" | "sevk" | "foto" | "siparis" | "siparisonay" | "odemeonay" | "alisirsonay" | "sayim" | "fiyat" | "hareketsiz" | "fiyatdegisen" | "etiket" | "etikettasarim" | "yonetim";
+type Sayfa = "hizli" | "ciro" | "satis" | "karlilik" | "carianaliz" | "cari" | "personel" | "cek" | "cekislem" | "fatura" | "kasa" | "sevk" | "foto" | "siparis" | "siparisonay" | "odemeonay" | "cariodeme" | "alisirsonay" | "sayim" | "fiyat" | "hareketsiz" | "fiyatdegisen" | "etiket" | "etikettasarim" | "yonetim";
 // Her sayfa, listelenen yetkilerden birine sahip kullanıcıya görünür (admin hepsini görür). Menüde gruba göre sıralanır.
 const SAYFALAR: { id: Sayfa; ad: string; yetki: string[]; grup: string; ikon: IkonAdi }[] = [
   { id: "ciro", ad: "Günün cirosu", yetki: ["ciro"], grup: "Raporlar", ikon: "ciro" },
@@ -47,6 +48,7 @@ const SAYFALAR: { id: Sayfa; ad: string; yetki: string[]; grup: string; ikon: Ik
   { id: "siparisonay", ad: "Sipariş onayı", yetki: ["siparis_onay", "siparis_talep"], grup: "Evrak", ikon: "siparis" },
   { id: "alisirsonay", ad: "Alış irsaliyesi onayı", yetki: ["alis_irsaliye_onay", "alis_irsaliye"], grup: "Evrak", ikon: "fatura" },
   { id: "odemeonay", ad: "Ödeme onayı", yetki: ["odeme_onay", "odeme_talep"], grup: "Evrak", ikon: "nakit" },
+  { id: "cariodeme", ad: "Cari ödeme listesi", yetki: ["cari_odeme"], grup: "Evrak", ikon: "nakit" },
   { id: "sayim", ad: "Sayım", yetki: ["sayim", "sayim_onay"], grup: "Evrak", ikon: "sayim" },
   { id: "hareketsiz", ad: "Hareket görmeyen stoklar", yetki: ["karlilik"], grup: "Evrak", ikon: "sayim" },
   { id: "fiyat", ad: "Fiyat değişikliği", yetki: ["fiyat_degisikligi"], grup: "Stok ve etiket", ikon: "fiyat" },
@@ -132,6 +134,7 @@ export default function App() {
         {aktif?.id === "siparis" && <Siparis depoNo={depoKilidi} />}
         {aktif?.id === "siparisonay" && <SiparisOnay onayYetkisi={yetkili(oturum, "siparis_onay")} />}
         {aktif?.id === "alisirsonay" && <AlisIrsaliyeOnay onayYetkisi={yetkili(oturum, "alis_irsaliye_onay")} />}
+        {aktif?.id === "cariodeme" && <CariOdeme />}
         {aktif?.id === "odemeonay" && <OdemeOnay onayYetkisi={yetkili(oturum, "odeme_onay")} />}
         {aktif?.id === "sayim" && <Sayim oturum={oturum} depoNo={depoKilidi} />}
         {aktif?.id === "fiyat" && <Fiyat />}
