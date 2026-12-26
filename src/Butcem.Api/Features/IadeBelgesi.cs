@@ -6,7 +6,7 @@ namespace Butcem.Api.Features;
 /// <summary>
 /// Toptan alış iade irsaliyesinin basılı hâli (malla birlikte tedarikçiye verilir). Mağaza bilgisayarındaki yazdırma
 /// programına A4 sayfa resimleri (200 dpi PNG, zip) olarak gider; A4 etiket işleriyle aynı kuyruk.
-/// Onaylanmışsa Mikro numarası ve merkezin onayladığı miktar / fiyat, değilse terminalde girilen değerler yazılır.
+/// Fiyat yazılmaz. Onaylanmışsa Mikro numarası ve merkezin onayladığı miktar, değilse terminalde girilen miktar yazılır.
 /// </summary>
 public static class IadeBelgesi
 {
@@ -33,12 +33,11 @@ public static class IadeBelgesi
         using var kalinYazi = new SKPaint { Typeface = kalin, TextSize = 9.5f, IsAntialias = true, Color = SKColors.Black };
         using var buyuk = new SKPaint { Typeface = kalin, TextSize = 17, IsAntialias = true, Color = SKColors.Black };
         using var cizgi = new SKPaint { Color = new SKColor(0x99, 0x99, 0x99), StrokeWidth = 0.5f, IsStroke = true };
-        // Sütunlar: sıra, barkod, ürün, miktar (sağa), birim, fiyat (sağa), tutar (sağa)
-        float[] x = [Kenar, Kenar + 22, Kenar + 112, G - Kenar - 175, G - Kenar - 170, G - Kenar - 72, G - Kenar];
+        // Sütunlar: sıra, barkod, ürün, miktar (sağa), birim. Fiyat yazılmaz.
+        float[] x = [Kenar, Kenar + 22, Kenar + 112, G - Kenar - 45, G - Kenar - 40];
         var onayli = t.Durum == "onaylandi";
         var no = onayli ? $"{t.MikroSeri} {t.MikroSira}" : $"AIT {t.Id}";
         var sayfalar = new List<byte[]>();
-        var toplam = satirlar.Sum(s => Math.Round(s.Miktar * s.Fiyat, 2));
         var adetToplam = satirlar.Sum(s => s.Miktar);
 
         var i = 0;
@@ -92,8 +91,6 @@ public static class IadeBelgesi
                 c.DrawText("Ürün", x[2], y, kalinYazi);
                 Sag(c, "Miktar", x[3], y, kalinYazi);
                 c.DrawText("Birim", x[4], y, kalinYazi);
-                Sag(c, "Birim fiyat", x[5], y, kalinYazi);
-                Sag(c, "Tutar", x[6], y, kalinYazi);
                 y += 5;
                 c.DrawLine(Kenar, y, G - Kenar, y, cizgi);
                 y += 12;
@@ -107,8 +104,6 @@ public static class IadeBelgesi
                     c.DrawText(Sigdir(s.Ad, yazi, x[3] - x[2] - 40), x[2], y, yazi);
                     Sag(c, s.Miktar.ToString("0.###", Tr), x[3], y, kalinYazi);
                     c.DrawText(s.Birim, x[4], y, yazi);
-                    Sag(c, s.Fiyat.ToString("N2", Tr), x[5], y, yazi);
-                    Sag(c, Math.Round(s.Miktar * s.Fiyat, 2).ToString("N2", Tr), x[6], y, yazi);
                     y += 4;
                     c.DrawLine(Kenar, y, G - Kenar, y, cizgi);
                     y += 11;
@@ -117,7 +112,6 @@ public static class IadeBelgesi
                 {
                     y += 6;
                     c.DrawText($"{satirlar.Count} kalem · {adetToplam.ToString("0.###", Tr)} birim", Kenar, y, kalinYazi);
-                    Sag(c, $"Toplam {toplam.ToString("N2", Tr)} TL (KDV hariç)", G - Kenar, y, kalinYazi);
                     y += 40;
                     var w = (G - 2 * Kenar) / 2;
                     c.DrawText("Teslim eden (mağaza)", Kenar, y, kalinYazi);
