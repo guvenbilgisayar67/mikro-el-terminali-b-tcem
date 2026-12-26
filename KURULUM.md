@@ -338,6 +338,11 @@ Sunucu ve gönderen boşsa "Kaydet ve mail at" kapalı kalır, yalnız kaydedili
 
 Eski ekran "Mağaza önerisi (tüm ürünler)" sekmesinde durur (tek mağaza, tüm ürünler, tedarikçiye göre gruplu).
 
+### 2c-8. Terminalden alış faturası kaldırıldı (terminal 0.13.3)
+
+El terminalinde Alış menüsünde artık "Alış faturası" yok. Mağaza yalnız planlı / plansız alış irsaliyesi girer.
+İrsaliyeler merkez onayından geçerek Mikro'ya yazılır, fatura merkezde kesilir. Sunucu tarafı değişmedi.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde
