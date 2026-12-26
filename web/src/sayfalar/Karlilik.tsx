@@ -69,7 +69,9 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
   }
   const satirlar = !veri ? [] : !sira ? veri.satirlar : veri.satirlar.slice().sort((a, b) => {
     const x = a[sira.alan], y = b[sira.alan];
-    const k = typeof x === "string" ? x.localeCompare(String(y), "tr") : ((x as number | null) ?? -Infinity) - ((y as number | null) ?? -Infinity);
+    // Boş değerler (ör. alışı olmayan) her iki yönde de sona gider.
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
+    const k = typeof x === "string" ? x.localeCompare(String(y), "tr") : (x as number) - (y as number);
     return sira.azalan ? -k : k;
   });
   const Baslik = ({ alan, ad, sag = true }: { alan: SiraAlan; ad: string; sag?: boolean }) => (
