@@ -51,7 +51,7 @@ export default function CariOdeme() {
   const gunler: string[] = [];
   for (const d = new Date(bas); d <= bit; d.setDate(d.getDate() + 1)) gunler.push(isoGun(d));
   const liste = useVeri<Odeme[]>(`/api/cari-odeme?${qs({ bas: isoGun(bas), bit: isoGun(bit), y: yenile })}`);
-  const hesaplar = useVeri<{ kasalar: Hesap[]; bankalar: Hesap[]; kartlar: Hesap[] }>("/api/cari-odeme/hesaplar");
+  const hesaplar = useVeri<{ kasalar: Hesap[]; bankalar: Hesap[]; kartlar: Hesap[]; kartHatasi: string | null }>("/api/cari-odeme/hesaplar");
   const gunun = (g: string) => (liste.veri ?? []).filter((o) => o.tarih.slice(0, 10) === g);
   const [secim, setSecim] = useState<string[]>([]);
   const ayinkiler = (liste.veri ?? []).filter((o) => new Date(o.tarih).getMonth() === ay.m);
@@ -202,6 +202,8 @@ export default function CariOdeme() {
                   <option value="">{form.sekil === "kart" && hesaplar.veri && !hesaplar.veri.kartlar.length ? "Mikro'da tanımlı kart yok" : "Öderken seçilecek"}</option>
                   {hesapListesi?.map((h) => <option key={h.kod} value={h.kod}>{h.kod} · {h.ad}</option>)}
                 </select>
+                {form.sekil === "kart" && hesaplar.veri?.kartHatasi && <small className="eksi">Kartlar Mikro'dan okunamadı: {hesaplar.veri.kartHatasi}</small>}
+                {hesaplar.hata && <small className="eksi">Kasa / banka / kart listesi alınamadı: {hesaplar.hata}</small>}
               </Alan>
             )}
             {form.sekil === "cek" && !form.serbest && (
@@ -211,7 +213,7 @@ export default function CariOdeme() {
               </div>
             )}
             <Alan etiket="Açıklama"><input value={form.aciklama} disabled={kilitli} onChange={(e) => setForm({ ...form, aciklama: e.target.value })} /></Alan>
-            <p className="not">{form.serbest ? "Serbest satır yalnız listede durur." : form.sekil === "kart" ? "Kredi kartı ödemesi yalnız listede işaretlenir, Mikro'ya yazılmaz."
+            <p className="not">{form.serbest ? "Serbest satır yalnız listede durur." : form.sekil === "kart" ? "Yukarıdan ödemenin yapıldığı kartı seçin. Kredi kartı ödemesi listede işaretlenir, Mikro'ya yazılmaz."
               : form.sekil === "havale" ? "Öde: seçilen bankadan cariye havale (tediye makbuzu) olarak Mikro'ya yazılır."
               : form.sekil === "nakit" ? "Öde: seçilen kasadan cariye ödeme fişi olarak Mikro'ya yazılır." : "Öde: banka hesabından firma çeki, çek çıkış bordrosuyla cariye verilir."}</p>
             <div className="dugmeler">

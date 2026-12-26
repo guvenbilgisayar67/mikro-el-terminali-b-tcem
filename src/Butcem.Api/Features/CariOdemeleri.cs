@@ -46,17 +46,26 @@ public static class CariOdemeleri
         g.MapGet("/hesaplar", (Db db) =>
         {
             using var conn = db.Mikro();
+            // Firmanın kredi kartları (Mikro: Firma kredi kartı tanımları). Mikro sürümüne göre tablo / sütun farkı olabileceğinden
+            // ayrı okunur; okunamazsa sebebi ekranda görünür, kasa ve banka listesi yine gelir.
+            List<KasaIslemleri.Hesap> kartlar = [];
+            string? kartHatasi = null;
+            try
+            {
+                kartlar = conn.Query<KasaIslemleri.Hesap>("""
+                    SELECT fkk_kod AS Kod, LTRIM(RTRIM(fkk_isim)) + CASE WHEN ISNULL(fkk_kartno, '') = '' THEN '' ELSE ' · ' + RIGHT(fkk_kartno, 4) END AS Ad
+                    FROM FIRMA_KREDI_KARTI_TANIMLARI WITH (NOLOCK)
+                    WHERE ISNULL(fkk_iptal, 0) = 0
+                    ORDER BY fkk_isim
+                    """).ToList();
+            }
+            catch (Exception e) { kartHatasi = e.Message; }
             return Results.Ok(new
             {
                 Kasalar = conn.Query<KasaIslemleri.Hesap>("SELECT kas_kod AS Kod, kas_isim AS Ad FROM KASALAR WITH (NOLOCK) WHERE ISNULL(kas_iptal, 0) = 0 ORDER BY kas_kod"),
                 Bankalar = conn.Query<KasaIslemleri.Hesap>("SELECT ban_kod AS Kod, ban_ismi AS Ad FROM BANKALAR WITH (NOLOCK) WHERE ISNULL(ban_iptal, 0) = 0 ORDER BY ban_kod"),
-                // Firmanın kredi kartları (Mikro: Firma kredi kartı tanımları). Kartla ödeme yalnız listede işaretlenir.
-                Kartlar = conn.Query<KasaIslemleri.Hesap>("""
-                    SELECT fkk_kod AS Kod, LTRIM(RTRIM(fkk_isim)) + CASE WHEN ISNULL(fkk_kartno, '') = '' THEN '' ELSE ' · ' + RIGHT(fkk_kartno, 4) END AS Ad
-                    FROM FIRMA_KREDI_KARTI_TANIMLARI WITH (NOLOCK)
-                    WHERE ISNULL(fkk_iptal, 0) = 0 AND ISNULL(fkk_durumu, 0) = 0
-                    ORDER BY fkk_isim
-                    """),
+                Kartlar = kartlar,
+                KartHatasi = kartHatasi,
             });
         });
 
