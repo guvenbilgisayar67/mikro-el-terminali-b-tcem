@@ -171,13 +171,26 @@ public static partial class Faturalar
     /// (gerçek veride teslim miktarı = bağlı irsaliye miktarları toplamı; sip_kapat_fl değişmez, SIPARISLER_OZET'i trigger günceller).
     /// </remarks>
     public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek,
-                                               Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret) => yazici.Calistir((conn, tx) =>
+                                               Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret) =>
+        AlisIrsaliyesiYaz(yazici, config, istek, satirUret, false);
+
+    /// <summary>
+    /// Toptan alış iade irsaliyesi: tedarikçiye mal geri gönderilir. Gerçek veride (TEPE 2602, SOLAK 735/736): STOK_HAREKETLERI
+    /// sth_tip 1 (çıkış), sth_cins 0, sth_evraktip 1 (çıkış irsaliyesi), sth_normal_iade 1, depo serisi; sıra numarası aynı serideki
+    /// satış irsaliyeleriyle ortaktır. Faturası (alış iade faturası) Mikro'da merkezde kesilir.
+    /// </summary>
+    public static IrsaliyeSonuc AlisIadeIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
+        AlisIrsaliyesiYaz(yazici, config, istek, null, true);
+
+    private static IrsaliyeSonuc AlisIrsaliyesiYaz(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek,
+                                                  Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret, bool iade) => yazici.Calistir((conn, tx) =>
     {
+        var evrakTip = iade ? Mikro.StokEvrakTip.CikisIrsaliyesi : Mikro.StokEvrakTip.GirisIrsaliyesi;
         var tarih = (istek.Tarih ?? DateTime.Today).Date;
         MikroEvrak.DepoKontrol(conn, tx, istek.DepoNo, tarih);
         var cari = MikroEvrak.Cari(conn, tx, istek.CariKod);
         var seri = yazici.DepoSerisi(istek.DepoNo);
-        var sira = yazici.SonrakiSira(conn, tx, "STOK_HAREKETLERI", "sth_evraktip", Mikro.StokEvrakTip.GirisIrsaliyesi,
+        var sira = yazici.SonrakiSira(conn, tx, "STOK_HAREKETLERI", "sth_evraktip", evrakTip,
                                       "sth_evrakno_seri", seri, "sth_evrakno_sira");
         var altKur = yazici.AlternatifKur(conn, tx);
         var srm = MikroEvrak.DepoSorumlulukMerkezi(conn, tx, istek.DepoNo);
@@ -190,16 +203,17 @@ public static partial class Faturalar
         {
             var s = satirlar[i];
             var net = (double)(s.Tutar - s.Iskonto);
-            var d = StokSatiri(yazici, Mikro.StokEvrakTip.GirisIrsaliyesi, seri, sira, i, tarih, istek.BelgeTarih ?? tarih,
+            var d = StokSatiri(yazici, evrakTip, seri, sira, i, tarih, istek.BelgeTarih ?? tarih,
                                istek.BelgeNo, cari, s, altKur, istek.DepoNo);
-            d["sth_tip"] = (byte)Mikro.StokHarTip.Giris;
+            d["sth_tip"] = (byte)(iade ? Mikro.StokHarTip.Cikis : Mikro.StokHarTip.Giris);
+            if (iade) d["sth_normal_iade"] = (byte)1;
             d["sth_cari_srm_merkezi"] = srm;
             d["sth_stok_srm_merkezi"] = srm;
             d["sth_maliyet_ana"] = net;
             d["sth_maliyet_alternatif"] = Math.Round(net / altKur, 12);
             d["sth_maliyet_orjinal"] = net;
             for (var k = 1; k <= 10; k++) d[$"sth_isk_mas{k}"] = (byte)1;
-            if (istekSatirlari[i].SipUid is { } sipUid)
+            if (!iade && istekSatirlari[i].SipUid is { } sipUid)
             {
                 d["sth_sip_uid"] = sipUid;
                 // SIPARISLER trigger'ı SIPARISLER_OZET'e de yazdığı için etkilenen satır sayısı @@ROWCOUNT ile alınır.

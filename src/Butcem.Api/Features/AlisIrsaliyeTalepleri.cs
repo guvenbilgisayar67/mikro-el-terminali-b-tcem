@@ -9,6 +9,7 @@ namespace Butcem.Api.Features;
 /// Toptan alış irsaliyesi talebi (terminal). İki türü var:
 ///   planlı  : tedarikçiye verilmiş açık siparişlere (SIPARISLER, sip_tip 1) karşı mal kabul.
 ///   plansız : siparişe bağlı olmayan serbest irsaliye.
+///   iade    : toptan alış iade irsaliyesi, tedarikçiye geri gönderilen mal (onayda Faturalar.AlisIadeIrsaliyesi, evrak tipi 1, iade).
 /// Talep Mikro'ya yazılmadan ButcemApp.AlisIrsaliyeTalepleri'nde bekler. Onay yetkisi olan (merkez) miktarı ve fiyatı düzeltip
 /// onaylayınca Faturalar.AlisIrsaliyesi ile Mikro'ya toptan alış irsaliyesi (STOK_HAREKETLERI, evrak tipi 13) yazılır.
 ///
@@ -21,7 +22,7 @@ namespace Butcem.Api.Features;
 /// </summary>
 public static class AlisIrsaliyeTalepleri
 {
-    public const string Planli = "planli", Plansiz = "plansiz", Seri = "AIT";
+    public const string Planli = "planli", Plansiz = "plansiz", Iade = "iade", Seri = "AIT";
     private static readonly Guid Bos = Guid.Empty;
 
     public sealed record Siparis(string Seri, int Sira);
@@ -181,7 +182,7 @@ public static class AlisIrsaliyeTalepleri
 
     public static Sonuc Olustur(Db db, ClaimsPrincipal user, Istek istek)
     {
-        var tur = istek.Tur == Planli ? Planli : Plansiz;
+        var tur = istek.Tur switch { Planli => Planli, Iade => Iade, _ => Plansiz };
         if (string.IsNullOrWhiteSpace(istek.CariKod)) throw new IslemHatasi("Tedarikçi seçin.");
         if (istek.Satirlar is not { Count: > 0 }) throw new IslemHatasi("En az bir ürün ekleyin.");
         if (istek.Satirlar.Count > 500) throw new IslemHatasi("Bir irsaliyede en fazla 500 satır olabilir.");
@@ -304,6 +305,11 @@ public static class AlisIrsaliyeTalepleri
         try
         {
             var siparisler = Ayristir([t.Siparisler]);
+            var belge = string.IsNullOrWhiteSpace(istek.BelgeNo) ? t.BelgeNo : istek.BelgeNo.Trim();
+            if (t.Tur == Iade)
+                sonuc = Faturalar.AlisIadeIrsaliyesi(yazici, config, new Faturalar.IrsaliyeIstek(t.CariKod, t.Depo, tarih, belge, null,
+                    yazilacak.Select(s => new Faturalar.SatirIstek(s.StokKodu, s.OnayMiktar!.Value, s.OnayFiyat!.Value, null)).ToList()));
+            else
             sonuc = Faturalar.AlisIrsaliyesi(yazici, config, new Faturalar.IrsaliyeIstek(t.CariKod, t.Depo, tarih,
                 string.IsNullOrWhiteSpace(istek.BelgeNo) ? t.BelgeNo : istek.BelgeNo.Trim(), null, []),
                 (conn, tx) =>

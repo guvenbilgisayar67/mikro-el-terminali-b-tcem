@@ -344,6 +344,17 @@ El terminalinde Alış menüsünde artık "Alış faturası" ve "Bekleyen irsali
 İrsaliyeler merkez onayından geçerek Mikro'ya yazılır, fatura merkezde kesilir. Sunucu da el terminalinden gelen alış
 faturası ve irsaliye faturalaştırma isteklerini reddeder; eski APK kalmış telefonlardan da fatura kesilemez.
 
+### 2c-9. Toptan alış iade irsaliyesi (terminal 0.13.4, v0.16.9)
+
+Terminalde Alış › **Toptan alış iade irsaliyesi**: tedarikçi seçilir, iade edilen ürünler okutulur, "Merkeze onaya gönder"
+denir. Mikro'ya yazılmaz; panelde **Alış irsaliyesi onayı** ekranına "İade" olarak düşer (yetki: `alis_irsaliye`, onay:
+`alis_irsaliye_onay`). Merkez miktar ve fiyatı düzeltip onaylayınca Mikro'ya toptan alış iade irsaliyesi yazılır:
+STOK_HAREKETLERI çıkış (sth_tip 1), evrak tipi 1, iade işaretli, mağazanın serisiyle (TEPE, SOLAK…; gerçek veride TEPE 2602
+ile aynı yapı). Faturası (alış iade faturası) Mikro'da merkezde kesilir.
+
+Terminalde Mikro'ya onaysız yazan tek evrak satış faturasıdır; sevkte gelen = giden ise teslimde doğrudan yazılır
+(fark varsa merkez onayı). Alış irsaliyeleri, iade, sipariş, ödeme ve sayım merkez onayından geçer.
+
 ### 2d. Sayım
 
 1. **Sayım başlatma:** Mağaza personeli (yetki: *Sayım yapma*) terminalde menüden **Sayım**'ı açar ya da panelde

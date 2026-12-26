@@ -19,6 +19,7 @@ public class AltMenuActivity extends Activity {
     private static final String[][] ALTLAR = {
             { "alis", "Planlı toptan alış irsaliyesi", "📋", "alis_planli", "alis_irsaliye" },
             { "alis", "Plansız toptan alış irsaliyesi", "📦", EvrakActivity.ALIS_IRSALIYESI, "alis_irsaliye" },
+            { "alis", "Toptan alış iade irsaliyesi", "↩️", EvrakActivity.ALIS_IADE, "alis_irsaliye" },
             { "alis", "Onaydaki irsaliyelerim", "⏳", "alis_irs_liste", "alis_irsaliye" },
             { "satis", "Satış faturası", "🧾", EvrakActivity.SATIS_FATURASI },
             { "satis", "Toptan satış irsaliyesi", "📦", "" },
