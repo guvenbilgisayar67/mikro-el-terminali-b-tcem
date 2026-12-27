@@ -70,6 +70,13 @@ app.Use(async (ctx, next) =>
         ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
         await ctx.Response.WriteAsJsonAsync(new { hata = $"Veritabanında tablo eksik ({ex.Message}). Sunucuda sql/01_butcem_app.sql dosyasını bir kez çalıştırın." });
     }
+    // Yeni sürümle tabloya sütun eklendiyse ve betik çalıştırılmadıysa (207: Invalid column name).
+    catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 207 && !ctx.Response.HasStarted)
+    {
+        app.Logger.LogError(ex, "Eksik sütun");
+        ctx.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        await ctx.Response.WriteAsJsonAsync(new { hata = $"Veritabanında sütun eksik ({ex.Message}). Yeni sürüm kurulduysa sunucuda sql/01_butcem_app.sql dosyasını bir kez daha çalıştırın (mevcut kayıtlar etkilenmez)." });
+    }
     // Kurulum hataları (yazma girişi, izin) ve diğer beklenmeyen hatalar: "An error occurred" yerine sebep gösterilir.
     catch (Microsoft.Data.SqlClient.SqlException ex) when (!ctx.Response.HasStarted)
     {
