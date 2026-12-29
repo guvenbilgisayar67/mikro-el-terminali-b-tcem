@@ -6,7 +6,8 @@ using Dapper;
 namespace Butcem.Api.Features;
 
 /// <summary>
-/// Alış irsaliyesi, irsaliyeden alış faturası ve satış faturası.
+/// Alış irsaliyesi, irsaliyeden alış faturası ve satış faturası. Doğrudan alış faturası ve alış faturaları
+/// listesi AlisFaturalari.cs'de.
 ///
 /// Firmanın alış akışı (örnek: SOLAK 3973, belge 495623241): mal gelince alış irsaliyesi girilir
 /// (STOK_HAREKETLERI, evrak tipi 13); fatura gelince irsaliye faturalaştırılır: tek bir
@@ -17,13 +18,14 @@ namespace Butcem.Api.Features;
 /// aynı sıra numarasıyla yazılır; satırların sth_fat_uid'i cari satırını gösterir. İstenirse Mikro'nun
 /// açtığı E_FATURA_ISLEMLERI kaydı da açılır, fatura Mikro'nun e-fatura/e-arşiv ekranından gönderilir.
 /// </summary>
-public static class Faturalar
+public static partial class Faturalar
 {
     /// <param name="KdvDahil">true ise BirimFiyat KDV dahildir; satırın KDV oranıyla hariç fiyata çevrilir.</param>
     /// <summary>Iskontolar: en fazla 5 yüzde, Mikro'daki gibi zincirleme (her biri bir öncekinden kalan tutara uygulanır).
     /// Eski istemciler için tek IskontoYuzde de kabul edilir.</summary>
+    /// <param name="SipUid">Alış irsaliyesinde satırın bağlandığı sipariş satırı (SIPARISLER.sip_Guid); yalnız sunucu içinden verilir.</param>
     public sealed record SatirIstek(string Urun, decimal Miktar, decimal BirimFiyat, decimal? IskontoYuzde, bool KdvDahil = false,
-                                    List<decimal>? Iskontolar = null)
+                                    List<decimal>? Iskontolar = null, [property: System.Text.Json.Serialization.JsonIgnore] Guid? SipUid = null)
     {
         public decimal[] Yuzdeler => Iskontolar is { Count: > 0 } ? [.. Iskontolar] : IskontoYuzde is { } y ? [y] : [];
     }
@@ -55,15 +57,19 @@ public static class Faturalar
 
     public static void Map(WebApplication app)
     {
-        var g = app.MapGroup("/api/fatura").RequireYetki(Yetkiler.AlisFatura, Yetkiler.SatisFatura).WithTags("Fatura");
+        var g = app.MapGroup("/api/fatura").RequireYetki(Yetkiler.AlisFatura, Yetkiler.AlisIrsaliye, Yetkiler.SatisFatura).WithTags("Fatura");
 
-        g.MapPost("/alis-irsaliyesi", (IrsaliyeIstek istek, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
+        g.MapPost("/alis-irsaliyesi", (IrsaliyeIstek istek, HttpRequest req, Db db, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {
             user.DepoYetkisi(istek.DepoNo);
             SatirKontrol(istek.Satirlar, istek.Tarih);
-            var sonuc = AlisIrsaliyesi(yazici, config, istek);
-            log.Yaz(user.Id(), "alis_irsaliyesi", new { istek, sonuc });
-            return Results.Ok(sonuc);
+            // Terminal çevrimdışı kaydedip sonra gönderebilir: aynı istemci kimliğiyle ikinci kez yazılmaz.
+            return TekrarKoruma.Calistir(req, db, "alis_irsaliyesi", user.Id(), () =>
+            {
+                var sonuc = AlisIrsaliyesi(yazici, config, istek);
+                log.Yaz(user.Id(), "alis_irsaliyesi", new { istek, sonuc });
+                return sonuc;
+            });
         }).RequireYetki(Yetkiler.AlisFatura);
 
         // Faturası henüz girilmemiş alış irsaliyeleri.
@@ -86,8 +92,9 @@ public static class Faturalar
                 """, new { cari = string.IsNullOrWhiteSpace(cari) ? null : cari.Trim(), depo = user.MagazaKullanicisi() ? user.Depo() : null }));
         }).RequireYetki(Yetkiler.AlisFatura);
 
-        g.MapPost("/alis/irsaliyeden", (FaturalastirIstek istek, ClaimsPrincipal user, Db db, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
+        g.MapPost("/alis/irsaliyeden", (FaturalastirIstek istek, HttpRequest req, ClaimsPrincipal user, Db db, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {
+            if (Cihazlar.TerminalMi(req)) throw new IslemHatasi("Alış faturası el terminalinden kesilemez; terminal yalnız alış irsaliyesi girer, fatura merkez panelden kesilir.");
             if (user.MagazaKullanicisi())
             {
                 using var conn = db.Mikro();
@@ -102,13 +109,31 @@ public static class Faturalar
             return Results.Ok(sonuc);
         }).RequireYetki(Yetkiler.AlisFatura);
 
-        g.MapPost("/satis", (SatisIstek istek, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
+        MapAlis(g);
+
+        g.MapPost("/satis", (SatisIstek istek, HttpRequest req, Db db, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
         {
             user.DepoYetkisi(istek.DepoNo);
             SatirKontrol(istek.Satirlar, istek.Tarih);
-            var sonuc = Satis(yazici, config, istek);
-            log.Yaz(user.Id(), "satis_faturasi", new { istek, sonuc });
-            return Results.Ok(sonuc);
+            return TekrarKoruma.Calistir(req, db, "satis_faturasi", user.Id(), () =>
+            {
+                var sonuc = Satis(yazici, config, istek);
+                log.Yaz(user.Id(), "satis_faturasi", new { istek, sonuc });
+                return sonuc;
+            });
+        }).RequireYetki(Yetkiler.SatisFatura);
+
+        // Toptan satış irsaliyesi: satış faturası gibi onaysız, doğrudan Mikro'ya (çıkış irsaliyesi, depo serisi).
+        g.MapPost("/satis-irsaliye", (IrsaliyeIstek istek, HttpRequest req, Db db, ClaimsPrincipal user, MikroYazici yazici, IConfiguration config, IslemLogu log) =>
+        {
+            user.DepoYetkisi(istek.DepoNo);
+            SatirKontrol(istek.Satirlar, istek.Tarih);
+            return TekrarKoruma.Calistir(req, db, "satis_irsaliyesi", user.Id(), () =>
+            {
+                var sonuc = SatisIrsaliyesi(yazici, config, istek);
+                log.Yaz(user.Id(), "satis_irsaliyesi", new { istek, sonuc });
+                return sonuc;
+            });
         }).RequireYetki(Yetkiler.SatisFatura);
     }
 
@@ -150,31 +175,77 @@ public static class Faturalar
             return new Hesap(stok, s.Miktar, tutar, isk, kdv);
         }).ToList();
 
-    public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) => yazici.Calistir((conn, tx) =>
+    public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
+        AlisIrsaliyesi(yazici, config, istek, null);
+
+    /// <param name="satirUret">Verilirse satırlar yazım işleminin içinde üretilir (siparişe bağlı mal kabulde sipariş satırları kilitlenerek okunur).</param>
+    /// <remarks>
+    /// Siparişe bağlı satırda (SipUid) Mikro'nun yaptığı gibi sth_sip_uid doldurulur ve sipariş satırının sip_teslim_miktar'ı artırılır
+    /// (gerçek veride teslim miktarı = bağlı irsaliye miktarları toplamı; sip_kapat_fl değişmez, SIPARISLER_OZET'i trigger günceller).
+    /// </remarks>
+    public static IrsaliyeSonuc AlisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek,
+                                               Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret) =>
+        AlisIrsaliyesiYaz(yazici, config, istek, satirUret, false);
+
+    /// <summary>
+    /// Toptan alış iade irsaliyesi: tedarikçiye mal geri gönderilir. Gerçek veride (TEPE 2602, SOLAK 735/736): STOK_HAREKETLERI
+    /// sth_tip 1 (çıkış), sth_cins 0, sth_evraktip 1 (çıkış irsaliyesi), sth_normal_iade 1, depo serisi; sıra numarası aynı serideki
+    /// satış irsaliyeleriyle ortaktır. Faturası (alış iade faturası) Mikro'da merkezde kesilir.
+    /// </summary>
+    public static IrsaliyeSonuc AlisIadeIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
+        AlisIrsaliyesiYaz(yazici, config, istek, null, true);
+
+    /// <summary>
+    /// Toptan satış irsaliyesi: müşteriye mal çıkışı. Gerçek veride (TEPE 2586) iade irsaliyesiyle sütun sütun aynıdır, tek fark
+    /// sth_normal_iade 0: STOK_HAREKETLERI sth_tip 1 (çıkış), sth_cins 0, sth_evraktip 1, depo serisi, ortak sıra. Faturası merkezde kesilir.
+    /// </summary>
+    public static IrsaliyeSonuc SatisIrsaliyesi(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek) =>
+        AlisIrsaliyesiYaz(yazici, config, istek, null, true, normalIade: false);
+
+    private static IrsaliyeSonuc AlisIrsaliyesiYaz(MikroYazici yazici, IConfiguration config, IrsaliyeIstek istek,
+                                                  Func<IDbConnection, IDbTransaction, List<SatirIstek>>? satirUret, bool iade,
+                                                  bool normalIade = true) => yazici.Calistir((conn, tx) =>
     {
+        // iade = çıkış irsaliyesi (evrak tipi 1); normalIade = false ise satış irsaliyesi olarak yazılır.
+        var evrakTip = iade ? Mikro.StokEvrakTip.CikisIrsaliyesi : Mikro.StokEvrakTip.GirisIrsaliyesi;
         var tarih = (istek.Tarih ?? DateTime.Today).Date;
         MikroEvrak.DepoKontrol(conn, tx, istek.DepoNo, tarih);
         var cari = MikroEvrak.Cari(conn, tx, istek.CariKod);
         var seri = yazici.DepoSerisi(istek.DepoNo);
-        var sira = yazici.SonrakiSira(conn, tx, "STOK_HAREKETLERI", "sth_evraktip", Mikro.StokEvrakTip.GirisIrsaliyesi,
+        var sira = yazici.SonrakiSira(conn, tx, "STOK_HAREKETLERI", "sth_evraktip", evrakTip,
                                       "sth_evrakno_seri", seri, "sth_evrakno_sira");
         var altKur = yazici.AlternatifKur(conn, tx);
         var srm = MikroEvrak.DepoSorumlulukMerkezi(conn, tx, istek.DepoNo);
-        var satirlar = Hesapla(conn, tx, config, istek.Satirlar);
+        var istekSatirlari = satirUret?.Invoke(conn, tx) ?? istek.Satirlar;
+        if (istekSatirlari.Count == 0) throw new IslemHatasi("Yazılacak satır yok.");
+        var satirlar = Hesapla(conn, tx, config, istekSatirlari);
+        var simdi = MikroEvrak.Simdi();
 
         for (var i = 0; i < satirlar.Count; i++)
         {
             var s = satirlar[i];
             var net = (double)(s.Tutar - s.Iskonto);
-            var d = StokSatiri(yazici, Mikro.StokEvrakTip.GirisIrsaliyesi, seri, sira, i, tarih, istek.BelgeTarih ?? tarih,
+            var d = StokSatiri(yazici, evrakTip, seri, sira, i, tarih, istek.BelgeTarih ?? tarih,
                                istek.BelgeNo, cari, s, altKur, istek.DepoNo);
-            d["sth_tip"] = (byte)Mikro.StokHarTip.Giris;
+            d["sth_tip"] = (byte)(iade ? Mikro.StokHarTip.Cikis : Mikro.StokHarTip.Giris);
+            if (iade && normalIade) d["sth_normal_iade"] = (byte)1;
             d["sth_cari_srm_merkezi"] = srm;
             d["sth_stok_srm_merkezi"] = srm;
             d["sth_maliyet_ana"] = net;
             d["sth_maliyet_alternatif"] = Math.Round(net / altKur, 12);
             d["sth_maliyet_orjinal"] = net;
             for (var k = 1; k <= 10; k++) d[$"sth_isk_mas{k}"] = (byte)1;
+            if (!iade && istekSatirlari[i].SipUid is { } sipUid)
+            {
+                d["sth_sip_uid"] = sipUid;
+                // SIPARISLER trigger'ı SIPARISLER_OZET'e de yazdığı için etkilenen satır sayısı @@ROWCOUNT ile alınır.
+                var n = conn.ExecuteScalar<int>("""
+                    UPDATE SIPARISLER SET sip_teslim_miktar = sip_teslim_miktar + @miktar, sip_lastup_user = @kullanici, sip_lastup_date = @simdi
+                    WHERE sip_Guid = @sipUid AND sip_tip = 1 AND sip_stok_kod = @kod AND sip_musteri_kod = @cari AND sip_depono = @depo;
+                    SELECT @@ROWCOUNT;
+                    """, new { miktar = (double)s.Miktar, kullanici = yazici.KullaniciNo, simdi, sipUid, kod = s.Stok.Kod, cari = cari.Kod, depo = istek.DepoNo }, tx);
+                if (n != 1) throw new IslemHatasi($"{s.Stok.Ad}: bağlanacak sipariş satırı bulunamadı.");
+            }
             yazici.Ekle(conn, tx, "STOK_HAREKETLERI", d);
         }
         var ara = satirlar.Sum(s => s.Tutar - s.Iskonto);

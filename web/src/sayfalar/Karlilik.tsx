@@ -7,8 +7,8 @@ type Kontrol = { stokKodu: string; urunAdi: string; miktar: number; netSatis: nu
 type Sonuc = { netSatis: number; maliyet: number; kar: number; karOrani: number | null; haricSatis: number; satirlar: Satir[]; kontroller: Kontrol[] };
 type Depo = { no: number; ad: string };
 
-type Kirilim = "Anagrup" | "Reyon" | "Marka" | "Urun" | "Depo" | "Gun";
-const KIRILIMLAR: [Kirilim, string][] = [["Anagrup", "Ana grup"], ["Reyon", "Reyon"], ["Marka", "Marka"], ["Urun", "Ürün"], ["Depo", "Mağaza"], ["Gun", "Gün"]];
+type Kirilim = "Anagrup" | "Reyon" | "Marka" | "Tedarikci" | "Urun" | "Depo" | "Gun";
+const KIRILIMLAR: [Kirilim, string][] = [["Anagrup", "Ana grup"], ["Reyon", "Reyon"], ["Marka", "Marka"], ["Tedarikci", "Tedarikçi"], ["Urun", "Ürün"], ["Depo", "Mağaza"], ["Gun", "Gün"]];
 
 type Donem = "bugun" | "hafta" | "ay" | "gecenay";
 const DONEMLER: [Donem, string][] = [["bugun", "Bugün"], ["hafta", "Bu hafta"], ["ay", "Bu ay"], ["gecenay", "Geçen ay"]];
@@ -21,6 +21,16 @@ function donemAraligi(d: Donem): { bas: string; bit: string } {
   return { bas: isoGun(new Date(simdi.getFullYear(), simdi.getMonth() - 1, 1)), bit: isoGun(new Date(simdi.getFullYear(), simdi.getMonth(), 0)) };
 }
 
+/** Tıklanan satırın içine girince hangi kırılıma geçilir ve hangi filtre eklenir. */
+type Filtre = { alan: "anagrup" | "reyon" | "marka" | "cari" | "depo" | "gun"; kod: string; ad: string; kirilim: Kirilim };
+const ICINE: Partial<Record<Kirilim, { alan: Filtre["alan"]; sonraki: Kirilim }>> = {
+  Anagrup: { alan: "anagrup", sonraki: "Urun" }, Reyon: { alan: "reyon", sonraki: "Urun" }, Marka: { alan: "marka", sonraki: "Urun" }, Tedarikci: { alan: "cari", sonraki: "Urun" },
+  Depo: { alan: "depo", sonraki: "Anagrup" }, Gun: { alan: "gun", sonraki: "Anagrup" },
+};
+const FILTRE_ADI: Record<Filtre["alan"], string> = { anagrup: "Ana grup", reyon: "Reyon", marka: "Marka", cari: "Tedarikçi", depo: "Mağaza", gun: "Gün" };
+
+type SiraAlan = "ad" | "miktar" | "netSatis" | "maliyet" | "kar" | "karOrani";
+
 /** Kâr oranı çubuğu: düşük kâr kırmızı, iyi kâr yeşil (%50 kâr = tam çubuk). */
 function OranCubugu({ deger }: { deger: number | null }) {
   if (deger == null) return null;
@@ -31,8 +41,44 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
   const [f, setF] = useState({ ...donemAraligi("ay"), kirilim: "Anagrup" as Kirilim, tur: "Hepsi", depo: "" });
   const [donem, setDonem] = useState<Donem | null>("ay");
   const [kontrolAcik, setKontrolAcik] = useState(false);
+  const [filtreler, setFiltreler] = useState<Filtre[]>([]);
+  const [sira, setSira] = useState<{ alan: SiraAlan; azalan: boolean } | null>(null);
   const depolar = useVeri<Depo[]>("/api/depolar");
-  const { veri, hata, yukleniyor } = useVeri<Sonuc>(`/api/karlilik?${qs({ ...f, ilk: f.kirilim === "Urun" ? 1000 : undefined })}`);
+  const fd = (a: Filtre["alan"]) => filtreler.find((x) => x.alan === a)?.kod;
+  const gun = fd("gun");
+  const sorgu = {
+    ...f, bas: gun ?? f.bas, bit: gun ?? f.bit, depo: fd("depo") ?? f.depo,
+    anagrup: fd("anagrup"), reyon: fd("reyon"), marka: fd("marka"), cari: fd("cari"), ilk: f.kirilim === "Urun" ? 1000 : undefined,
+  };
+  const { veri, hata, yukleniyor } = useVeri<Sonuc>(`/api/karlilik?${qs(sorgu)}`);
+  const icine = ICINE[f.kirilim];
+  function icineGir(r: Satir) {
+    if (!icine) return;
+    const kod = icine.alan === "gun" ? r.anahtar : r.anahtar || "-";
+    setFiltreler([...filtreler.filter((x) => x.alan !== icine.alan), { alan: icine.alan, kod, ad: r.ad, kirilim: f.kirilim }]);
+    setF({ ...f, kirilim: icine.sonraki });
+    setSira(null);
+  }
+  function filtreKaldir(i: number) {
+    setF({ ...f, kirilim: filtreler[i].kirilim });
+    setFiltreler(filtreler.slice(0, i));
+    setSira(null);
+  }
+  function siraDegis(alan: SiraAlan) {
+    setSira((s) => (s?.alan === alan ? { alan, azalan: !s.azalan } : { alan, azalan: alan !== "ad" }));
+  }
+  const satirlar = !veri ? [] : !sira ? veri.satirlar : veri.satirlar.slice().sort((a, b) => {
+    const x = a[sira.alan], y = b[sira.alan];
+    // Boş değerler (ör. alışı olmayan) her iki yönde de sona gider.
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
+    const k = typeof x === "string" ? x.localeCompare(String(y), "tr") : (x as number) - (y as number);
+    return sira.azalan ? -k : k;
+  });
+  const Baslik = ({ alan, ad, sag = true }: { alan: SiraAlan; ad: string; sag?: boolean }) => (
+    <th className={(sag ? "s " : "") + "siralanir"} onClick={() => siraDegis(alan)} title="Sıralamak için tıklayın">
+      {ad}{sira?.alan === alan ? (sira.azalan ? " ▼" : " ▲") : ""}
+    </th>
+  );
   const kirilimAdi = KIRILIMLAR.find((k) => k[0] === f.kirilim)?.[1] ?? "";
   // Grafikte en çok kâr getiren 10 satır (gün kırılımında tarih sırası).
   const grafik = veri ? (f.kirilim === "Gun" ? veri.satirlar.slice(-14) : veri.satirlar.slice().sort((a, b) => b.kar - a.kar).slice(0, 10)) : [];
@@ -64,6 +110,15 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
           )}
         </div>
       </header>
+      {filtreler.length > 0 && (
+        <div className="filtre-izi">
+          <button className="ikincil" onClick={() => filtreKaldir(0)}>← Tümü</button>
+          {filtreler.map((x, i) => (
+            <span key={x.alan} className="pill mavi">{FILTRE_ADI[x.alan]}: <b>{x.ad}</b>
+              <button className="sil" title="Bu filtreyi kaldır" onClick={() => filtreKaldir(i)}>×</button></span>
+          ))}
+        </div>
+      )}
       <Durum hata={hata} yukleniyor={yukleniyor} />
       {veri && (
         <>
@@ -99,12 +154,13 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
             <div className="blok">
               <div className="blok-baslik">
                 <h3>{f.kirilim === "Gun" ? "Günlere göre kâr" : `${kirilimAdi} bazında kâr`} <small>· {f.kirilim === "Gun" ? "son 14 gün" : "ilk 10"}</small></h3>
-                <Cipler<Kirilim> secenekler={KIRILIMLAR} deger={f.kirilim} degisti={(k) => setF({ ...f, kirilim: k })} />
+                <Cipler<Kirilim> secenekler={KIRILIMLAR} deger={f.kirilim} degisti={(k) => { setF({ ...f, kirilim: k }); setSira(null); }} />
               </div>
               {grafik.length === 0 && <div className="bilgi">Bu dönemde satış yok.</div>}
               <div className="yatay-grafik">
                 {grafik.map((r) => (
-                  <div className="yatay-satir" key={r.anahtar} title={r.ad}>
+                  <div className={"yatay-satir" + (icine ? " tiklanir" : "")} key={r.anahtar} title={icine ? `${r.ad} · içine girmek için tıklayın` : r.ad}
+                    onClick={() => icineGir(r)}>
                     <b>{r.ad}</b>
                     <span className="cizgi">
                       <i className={r.kar < 0 ? "dusuk" : oranSinifi(r.karOrani)} style={{ width: `${(Math.abs(r.kar) / enCok) * 62}%` }} />
@@ -116,11 +172,13 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
             </div>
             <div className="blok">
               <table>
-                <thead><tr><th>{kirilimAdi}</th>{f.kirilim === "Urun" && <th className="s">Miktar</th>}<th className="s">Net satış</th><th className="s">Maliyet</th><th className="s">Kâr</th><th className="s">Oran</th><th className="s">Kâr payı</th></tr></thead>
+                <thead><tr><Baslik alan="ad" ad={kirilimAdi} sag={false} /><Baslik alan="miktar" ad="Miktar" /><Baslik alan="netSatis" ad="Net satış" />
+                  <Baslik alan="maliyet" ad="Maliyet" /><Baslik alan="kar" ad="Kâr" /><Baslik alan="karOrani" ad="Oran" /><th className="s">Kâr payı</th></tr></thead>
                 <tbody>
-                  {veri.satirlar.map((r) => (
-                    <tr key={r.anahtar} title={`Miktar: ${miktar(r.miktar)}${r.haricSatis ? ` · kâra katılmayan satış ${para(r.haricSatis)} ₺` : ""}`}>
-                      <td className="b">{r.ad}</td>{f.kirilim === "Urun" && <td className="s">{miktar(r.miktar)}</td>}<td className="s">{paraTam(r.netSatis)}</td><td className="s">{paraTam(r.maliyet)}</td>
+                  {satirlar.map((r) => (
+                    <tr key={r.anahtar} className={icine ? "tiklanir" : ""} onClick={() => icineGir(r)}
+                      title={(icine ? "İçine girmek için tıklayın" : "") + (r.haricSatis ? ` · kâra katılmayan satış ${para(r.haricSatis)} ₺` : "")}>
+                      <td className="b">{r.ad}{icine && <span className="soluk"> ›</span>}</td><td className="s">{miktar(r.miktar)}</td><td className="s">{paraTam(r.netSatis)}</td><td className="s">{paraTam(r.maliyet)}</td>
                       <td className={"s b" + (r.kar < 0 ? " eksi" : "")}>{paraTam(r.kar)}</td>
                       <td className="s">{r.karOrani != null && <span className={"pill " + (r.karOrani < 10 ? "kirmizi" : r.karOrani < 20 ? "turuncu" : "yesil")}>{yuzde(r.karOrani)}</span>}</td>
                       <td className="s">{veri.kar ? yuzde((r.kar / veri.kar) * 100) : ""}</td>
@@ -130,7 +188,7 @@ export default function Karlilik({ depoKilitli }: { depoKilitli: boolean }) {
               </table>
             </div>
           </div>
-          <p className="not">Satış KDV hariç, iskontolar ve iadeler düşülmüş. Maliyet: ürünün satıldığı gün geçerli son alış fiyatı (iskontolu, KDV hariç). Satırın üzerine gelince miktar görünür.</p>
+          <p className="not">Satış KDV hariç, iskontolar ve iadeler düşülmüş. Maliyet: ürünün satıldığı gün geçerli son alış fiyatı (iskontolu, KDV hariç). Bir satıra ya da çubuğa tıklayınca içine girilir (ana grup, reyon, marka, tedarikçi → ürünler; mağaza, gün → ana gruplar). Sütun başlıklarına tıklayınca sıralanır.</p>
         </>
       )}
     </section>

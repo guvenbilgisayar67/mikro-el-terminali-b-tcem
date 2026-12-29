@@ -87,7 +87,7 @@ public class SayimActivity extends Activity {
         yerel = Yerel.al(this);
         ayar = getSharedPreferences("butcem", MODE_PRIVATE);
         try { ses = new ToneGenerator(AudioManager.STREAM_NOTIFICATION, 100); } catch (RuntimeException e) { ses = null; }
-        setTitle("Sayım");
+        setTitle("Kontrolsüz sayım");
 
         LinearLayout l = Ui.dikey(this);
         int p = Ui.dp(this, 14);

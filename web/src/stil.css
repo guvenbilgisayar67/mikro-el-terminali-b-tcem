@@ -138,10 +138,27 @@ button.sil { background: transparent; color: var(--hata); font-size: 18px; paddi
   .iki-sutun { grid-template-columns: 1fr; }
   main table { display: block; overflow-x: auto; max-width: 100%; }
 }
+.yazdir-dugme { position: fixed; right: 18px; bottom: 18px; z-index: 50; box-shadow: var(--golge); }
+.baski-bilgi { display: none; }
+/* Yazdırma: ekrandaki evrak / liste olduğu gibi basılır; menü, düğmeler, filtreler ve uyarılar basılmaz. */
 @media print {
-  nav, .filtre, .arac, .liste, .sayfa-baslik, .cipler { display: none !important; }
+  @page { size: A4; margin: 12mm; }
+  nav, .filtre, .arac, .liste, .cipler, .sekmeler, .uyari, .yazdir-dugme, button, .ust-kaydirma, .foto-satir { display: none !important; }
+  .sayfa-baslik { margin: 0 0 8px; padding: 0; border: 0; background: none; box-shadow: none; }
+  .sayfa-baslik h1::before { content: none; }
+  .baski-bilgi { display: block; font-size: 10px; color: #555; margin-bottom: 6px; }
+  html, body, main, .blok, table, th, td, .tablo-kaydir, .urun-hucre { background: #fff !important; color: #000 !important; box-shadow: none !important; }
+  body { font-size: 11px; }
+  main { padding: 0; overflow: visible; }
   .iki-sutun { display: block; }
-  body, table, th { background: #fff; color: #000; }
+  .tablo-kaydir, .iki-sutun > *, .blok { overflow: visible !important; max-height: none !important; border: 0; }
+  main table, main .tedarikci-tablo { display: table; width: 100%; }
+  th, .tedarikci-tablo thead th, .tedarikci-tablo .urun-hucre { position: static !important; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  input, select, textarea { border: 0 !important; background: none !important; padding: 0 !important; color: #000 !important; appearance: none; -webkit-appearance: none; }
+  input[type=checkbox] { appearance: auto; -webkit-appearance: auto; }
+  a { color: #000; text-decoration: none; }
 }
 
 /* Evrak giriş ekranları */
@@ -266,3 +283,108 @@ table.ic td:first-child { min-width: 160px; }
 .depo-gelis > div > b { font-weight: 500; color: var(--yazi); }
 .depo-gelis > div.bu > * { color: var(--yazi); font-weight: 700; }
 .depo-gelis .pill { font-size: 10.5px; padding: 1px 6px; }
+
+/* Evrak satır girişi (üstte kod / ad / birim / miktar / fiyat, Enter ile ekler) */
+.satir-giris { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px; padding: 10px 12px; }
+.satir-giris input.urun-adi { width: 260px; background: var(--zemin); }
+.satir-giris input.birim { width: 70px; background: var(--zemin); }
+.satir-giris .cari-sec input { width: 220px; }
+table tfoot td { font-weight: 600; border-top: 2px solid var(--cizgi); }
+
+/* Evrak fotoğrafları */
+.foto-liste { display: grid; gap: 12px; }
+.foto-evrak { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px; padding: 12px 14px; min-width: 0; }
+.foto-satir { display: flex; gap: 10px; overflow-x: auto; margin-top: 8px; padding-bottom: 4px; }
+.foto-kucuk { flex: none; display: flex; flex-direction: column; gap: 4px; background: none; border: 0; padding: 0; cursor: zoom-in; color: inherit; }
+.foto-kucuk img, .foto-kucuk .foto-yukleniyor { width: 120px; height: 120px; object-fit: cover; border-radius: 8px; border: 1px solid var(--cizgi); display: grid; place-items: center; }
+.foto-kucuk small { color: var(--soluk); font-size: 11.5px; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.foto-perde { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; z-index: 50; cursor: zoom-out; padding: 16px; }
+.foto-perde img { max-width: 100%; max-height: calc(100vh - 60px); border-radius: 6px; }
+.foto-perde span { color: #ddd; font-size: 13px; }
+
+/* Alış irsaliyesi onayı: sipariş karşılaştırması */
+tr.irs-tam td { background: #f0fdf4; }
+tr.irs-eksik td { background: #fff7ed; }
+tr.irs-fazla td { background: #fef2f2; }
+tr.irs-yeni td { background: #f5f3ff; }
+
+/* Tedarikçiye sipariş */
+.depo-secim { align-items: center; gap: 6px 14px; }
+.depo-secim .etiket { font-weight: 600; color: var(--soluk); }
+label.secim { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+.tablo-kaydir { overflow: auto; max-height: calc(100vh - 150px); max-width: 100%; border: 1px solid var(--cizgi); border-radius: 12px; background: var(--yuzey); }
+.tedarikci-tablo { border-collapse: separate; border-spacing: 0; width: 100%; }
+.tedarikci-tablo thead th { position: sticky; top: 0; background: var(--yuzey); z-index: 2; }
+.tedarikci-tablo thead tr:nth-child(2) th { top: 34px; }
+.tedarikci-tablo th.depo-baslik { text-align: center; border-left: 2px solid var(--cizgi); }
+.tedarikci-tablo .depo-ilk { border-left: 2px solid var(--cizgi); }
+.tedarikci-tablo td { vertical-align: top; }
+.tedarikci-tablo .urun-hucre { min-width: 200px; max-width: 260px; position: sticky; left: 0; background: var(--yuzey); z-index: 1; box-shadow: 2px 0 0 var(--cizgi); }
+.tedarikci-tablo thead th.urun-hucre { z-index: 3; }
+.ust-kaydirma { overflow-x: auto; overflow-y: hidden; max-width: 100%; margin-bottom: 4px; }
+.ust-kaydirma > div { height: 1px; }
+main .tedarikci-tablo { display: table; }
+.tedarikci-tablo input.dar { width: 56px; }
+.ust-kaydirma, .tablo-kaydir { scrollbar-width: auto; scrollbar-color: #9aa5b1 var(--gri-zemin, #eef1f4); }
+.ust-kaydirma::-webkit-scrollbar, .tablo-kaydir::-webkit-scrollbar { height: 14px; width: 12px; }
+.ust-kaydirma::-webkit-scrollbar-thumb, .tablo-kaydir::-webkit-scrollbar-thumb { background: #9aa5b1; border-radius: 7px; border: 3px solid transparent; background-clip: padding-box; }
+.ust-kaydirma::-webkit-scrollbar-track, .tablo-kaydir::-webkit-scrollbar-track { background: var(--gri-zemin, #eef1f4); border-radius: 7px; }
+
+/* Sipariş onayı: satırın altında şube stoğu ve son hareketler */
+.siparis-bilgi { display: flex; flex-direction: column; gap: 1px; margin-top: 4px; font-size: 12px; color: var(--soluk, #64748b); line-height: 1.45; }
+.siparis-bilgi b { color: var(--yazi, #0f172a); font-weight: 600; }
+.siparis-bilgi b.eksi { color: var(--hata); }
+
+/* Karlılık: tıklanınca içine girme izi ve sıralanır başlıklar */
+.filtre-izi { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.filtre-izi .pill { display: inline-flex; align-items: center; gap: 4px; }
+th.siralanir { cursor: pointer; user-select: none; }
+th.siralanir:hover { color: var(--yazi); }
+.yatay-satir.tiklanir { cursor: pointer; }
+.yatay-satir.tiklanir:hover b { text-decoration: underline; }
+
+td.kisalt { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Cari ödeme listesi: ay takvimi */
+.odeme-takvim .ay-adi { font-size: 16px; min-width: 120px; text-align: center; }
+.takvim-duzen { display: flex; gap: 14px; align-items: flex-start; }
+.takvim { flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) minmax(0, .9fr); gap: 6px; }
+.takvim-gb { font-size: 11px; color: var(--soluk); text-transform: uppercase; padding: 0 4px; }
+.takvim-gun { background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 10px; min-height: 112px; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+.takvim-gun.disarida { opacity: .45; }
+.takvim-gun.bugun { border: 2px solid var(--vurgu); }
+.takvim-gun.secili { outline: 2px solid var(--mavi); }
+.takvim-no { display: flex; justify-content: space-between; align-items: baseline; border: 0; background: none; padding: 0; cursor: pointer; color: var(--yazi); width: 100%; text-align: left; }
+.takvim-no span { font-size: 11px; color: var(--soluk); }
+.takvim-odeme { display: flex; justify-content: space-between; gap: 4px; width: 100%; border: 0; border-radius: 6px; padding: 3px 5px; font-size: 11px; text-align: left; cursor: pointer; color: var(--yazi); }
+.takvim-odeme span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.takvim-odeme i { font-style: normal; font-weight: 600; white-space: nowrap; }
+.takvim-odeme.s-havale { background: var(--mavi-zemin); }
+.takvim-odeme.s-nakit { background: var(--vurgu-acik); }
+.takvim-odeme.s-cek { background: var(--turuncu-zemin); }
+.takvim-odeme.s-kart { background: var(--mor-zemin); }
+.takvim-odeme.serbest { background: transparent; border: 1px dashed var(--cizgi); }
+.takvim-odeme.secili { outline: 2px solid var(--mavi); }
+.takvim-ekle { margin-top: auto; align-self: flex-start; border: 0; background: none; color: var(--vurgu); font-size: 11px; padding: 0; cursor: pointer; }
+.odeme-panel { width: 360px; flex: none; background: var(--yuzey); border: 1px solid var(--cizgi); border-radius: 12px; padding: 14px; position: sticky; top: 12px; }
+.odeme-panel h3 { margin: 0 0 10px; }
+.odeme-panel .alan { display: block; margin-bottom: 8px; }
+.odeme-panel .alan input, .odeme-panel .alan select { width: 100%; }
+.odeme-panel .iki { display: flex; gap: 8px; }
+.odeme-panel .kutu { display: flex; gap: 6px; align-items: center; font-size: 12px; margin-bottom: 8px; }
+.odeme-panel .dugmeler { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.odeme-panel .baglanti { border: 0; background: none; color: var(--vurgu); padding: 0; cursor: pointer; text-decoration: underline; }
+@media (max-width: 1100px) { .takvim-duzen { flex-direction: column; } .odeme-panel { width: 100%; position: static; } }
+.takvim-no span { color: var(--mavi); font-weight: 600; }
+.takvim-gun.isaretli { background: var(--mavi-zemin); border-color: var(--mavi); }
+.takvim-hafta { background: var(--gri-zemin); border: 1px solid var(--cizgi); border-radius: 10px; padding: 6px; text-align: left; cursor: pointer; color: var(--yazi); display: flex; align-items: flex-end; }
+.takvim-hafta.isaretli { background: var(--mavi-zemin); border-color: var(--mavi); }
+.takvim-hafta .gun-ozet { width: 100%; }
+.gun-ozet { border-top: 1px solid var(--cizgi-acik); padding-top: 3px; font-size: 10.5px; }
+.gun-toplam, .gun-tip { display: flex; justify-content: space-between; gap: 4px; }
+.gun-toplam b { font-size: 12px; }
+.gun-tip { color: var(--soluk); }
+.gun-tip.s-havale span:first-child { color: var(--mavi); } .gun-tip.s-nakit span:first-child { color: var(--vurgu); }
+.gun-tip.s-cek span:first-child { color: var(--turuncu); } .gun-tip.s-kart span:first-child { color: var(--mor); }
+.secim-bilgi { margin: 0 0 10px; display: flex; gap: 10px; align-items: center; }
+.kartlar.bes { grid-template-columns: repeat(5, minmax(0, 1fr)); }

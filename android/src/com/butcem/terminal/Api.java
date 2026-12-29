@@ -23,7 +23,7 @@ public final class Api {
         void hata(int durum, String mesaj);
     }
 
-    private static final ExecutorService ARKA = Executors.newFixedThreadPool(2);
+    private static final ExecutorService ARKA = Executors.newFixedThreadPool(6);
     private static final Handler ANA = new Handler(Looper.getMainLooper());
 
     private final SharedPreferences ayar;
@@ -37,9 +37,39 @@ public final class Api {
 
     public String sunucu() { return ayar.getString("sunucu", "http://192.168.1.10:5080"); }
     public String token() { return ayar.getString("token", null); }
+    /** Cihaz kimliği: ilk açılışta üretilir, merkez bu kimliği onaylar (uygulama silinirse yenisi üretilir). */
+    public String cihazId() {
+        String id = ayar.getString("cihazId", null);
+        if (id == null) {
+            id = java.util.UUID.randomUUID().toString();
+            ayar.edit().putString("cihazId", id).apply();
+        }
+        return id;
+    }
+
     public String adSoyad() { return ayar.getString("adSoyad", ""); }
     public int depoNo() { return ayar.getInt("depoNo", 0); }
     public int sonYazici() { return ayar.getInt("yazici", 0); }
+
+    /** Ayarlar'da kaydedilen giriş bilgileri (personel yalnız "Giriş"e basar). */
+    public String kullaniciAdi() { return ayar.getString("kullaniciAdi", ""); }
+    public String sifre() { return ayar.getString("sifre", ""); }
+    public String ayarSifresi() { return ayar.getString("ayarSifresi", ""); }
+
+    public void girisBilgileriKaydet(String kullaniciAdi, String sifre, String ayarSifresi) {
+        ayar.edit().putString("kullaniciAdi", kullaniciAdi).putString("sifre", sifre).putString("ayarSifresi", ayarSifresi).apply();
+    }
+
+    public void girisYap(String kullaniciAdi, String sifre, Sonuc s) {
+        try {
+            JSONObject g = new JSONObject();
+            g.put("kullaniciAdi", kullaniciAdi);
+            g.put("sifre", sifre);
+            istek("POST", "/api/giris", g.toString(), null, s);
+        } catch (Exception e) {
+            s.hata(0, e.getMessage());
+        }
+    }
 
     public void sunucuKaydet(String s) {
         ayar.edit().putString("sunucu", s.trim().replaceAll("/+$", "")).apply();
@@ -80,6 +110,8 @@ public final class Api {
     private void istek(final String yontem, final String yol, final String govde, final String istemciId, final Sonuc s) {
         final String adres = sunucu() + yol;
         final String tk = token();
+        final String cihaz = cihazId();
+        final String model = (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).trim();
         ARKA.execute(new Runnable() {
             @Override public void run() {
                 int durum = 0;
@@ -90,6 +122,10 @@ public final class Api {
                     c.setReadTimeout(30000);
                     c.setRequestMethod(yontem);
                     c.setRequestProperty("Accept", "application/json");
+                    // Sunucu el terminali oturumunu mağaza ağına (IP aralığına) göre denetler.
+                    c.setRequestProperty("X-Cihaz", "terminal");
+                    c.setRequestProperty("X-Cihaz-Id", cihaz);
+                    c.setRequestProperty("X-Cihaz-Model", model.replaceAll("[^\\x20-\\x7E]", "?"));
                     if (tk != null) c.setRequestProperty("Authorization", "Bearer " + tk);
                     if (istemciId != null) c.setRequestProperty("X-Istemci-Id", istemciId);
                     if (govde != null) {

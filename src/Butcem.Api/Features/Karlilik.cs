@@ -13,7 +13,7 @@ namespace Butcem.Api.Features;
 /// </summary>
 public static class Karlilik
 {
-    public enum Kirilim { Gun, Depo, Anagrup, Reyon, Marka, Urun }
+    public enum Kirilim { Gun, Depo, Anagrup, Reyon, Marka, Urun, Tedarikci }
 
     public sealed record Satir(string Anahtar, string Ad, decimal Miktar, decimal NetSatis, decimal Maliyet, decimal Kar,
                                decimal? KarOrani, decimal HaricSatis);
@@ -43,12 +43,16 @@ public static class Karlilik
     public static void Map(WebApplication app)
     {
         app.MapGet("/api/karlilik", (DateOnly bas, DateOnly bit, Kirilim? kirilim, SatisRaporu.Tur? tur, int? depo, int? ilk,
+                                     string? anagrup, string? reyon, string? marka, string? cari,
                                      ClaimsPrincipal user, Db db) =>
         {
             if (bit < bas) return Results.BadRequest("Bitiş tarihi başlangıçtan önce olamaz.");
             if (bit.DayNumber - bas.DayNumber > 400) return Results.BadRequest("En fazla 400 günlük aralık sorgulanabilir.");
             if (user.MagazaKullanicisi()) depo = user.Depo();
 
+            // "-" = grupsuz / reyonsuz / markasız (boş kod sorgu dizgisinde taşınamıyor).
+            static string? Kod(string? x) => x == "-" ? "" : string.IsNullOrWhiteSpace(x) ? null : x;
+            anagrup = Kod(anagrup); reyon = Kod(reyon); marka = Kod(marka); cari = Kod(cari);
             var k = kirilim ?? Kirilim.Anagrup;
             var (anahtar, ad, join) = k switch
             {
@@ -61,6 +65,8 @@ public static class Karlilik
                 Kirilim.Marka => ("ISNULL(st.sto_marka_kodu, '')", "ISNULL(m.mrk_ismi, '(markasız)')",
                                   "LEFT JOIN STOK_MARKALARI m WITH (NOLOCK) ON m.mrk_kod = st.sto_marka_kodu"),
                 Kirilim.Urun => ("d.kod", "ISNULL(st.sto_isim, d.kod)", ""),
+                Kirilim.Tedarikci => ("ISNULL(t.cari, '')", "ISNULL(ch.cari_unvan1, '(tedarikçisi bilinmiyor)')",
+                                      "LEFT JOIN CARI_HESAPLAR ch WITH (NOLOCK) ON ch.cari_kod = t.cari"),
                 _ => throw new ArgumentOutOfRangeException(nameof(kirilim)),
             };
             var cinsFiltre = (tur ?? SatisRaporu.Tur.Hepsi) switch
@@ -69,6 +75,26 @@ public static class Karlilik
                 SatisRaporu.Tur.Toptan => $"AND h.sth_cins = {Mikro.StokHarCins.Toptan}",
                 _ => "",
             };
+
+            // Tedarikçi: ürünün dönem sonuna kadarki son alışının carisi, alışı yoksa stok kartındaki satıcı. Yalnız gerektiğinde hesaplanır.
+            var ted = k == Kirilim.Tedarikci || cari is not null;
+            var tedCte = !ted ? "" : """
+                ,
+                t0 AS (
+                    SELECT kod, cari FROM (
+                        SELECT x.sth_stok_kod AS kod, x.sth_cari_kodu AS cari,
+                               ROW_NUMBER() OVER (PARTITION BY x.sth_stok_kod ORDER BY x.sth_tarih DESC, x.sth_create_date DESC) AS r
+                        FROM STOK_HAREKETLERI x WITH (NOLOCK)
+                        WHERE x.sth_tip = 0 AND x.sth_evraktip IN (3, 13) AND x.sth_normal_iade = 0 AND x.sth_miktar > 0
+                          AND x.sth_tarih < @bitSonrasi AND x.sth_stok_kod IN (SELECT kod FROM s)
+                    ) y WHERE r = 1
+                )
+                """;
+            var tedJoin = !ted ? "" : """
+                LEFT JOIN t0 ON t0.kod = d.kod
+                CROSS APPLY (SELECT ISNULL(t0.cari, NULLIF(st.sto_sat_cari_kod, '')) AS cari) t
+                """;
+            var tedFiltre = cari is null ? "" : "AND ISNULL(t.cari, '') = @cari";
 
             // Son alış fiyatı pencere fonksiyonuyla: satış ve alış günleri ürün başına tarih sırasına dizilir,
             // her satış günü kendinden önceki (aynı gün dahil) son alış grubunun fiyatını alır.
@@ -102,13 +128,18 @@ public static class Karlilik
                     UNION ALL SELECT kod, tarih, NULL, NULL, NULL, f, 0 FROM a
                 ),
                 c AS (SELECT *, COUNT(f) OVER (PARTITION BY kod ORDER BY tarih, satis ROWS UNBOUNDED PRECEDING) AS grp FROM b),
-                d AS (SELECT kod, tarih, depo, miktar, net, MAX(f) OVER (PARTITION BY kod, grp) AS bm, satis FROM c)
+                d AS (SELECT kod, tarih, depo, miktar, net, MAX(f) OVER (PARTITION BY kod, grp) AS bm, satis FROM c){tedCte}
                 SELECT d.kod AS Kod, {anahtar} AS Anahtar, {ad} AS Ad,
                        CAST(d.miktar AS decimal(18,3)) AS Miktar, CAST(d.net AS decimal(18,2)) AS Net, CAST(d.bm AS decimal(18,4)) AS BirimMaliyet
                 FROM d
                 LEFT JOIN STOKLAR st WITH (NOLOCK) ON st.sto_kod = d.kod
+                {tedJoin}
                 {join}
                 WHERE d.satis = 1
+                  AND (@anagrup IS NULL OR ISNULL(st.sto_anagrup_kod, '') = @anagrup)
+                  AND (@reyon IS NULL OR ISNULL(st.sto_reyon_kodu, '') = @reyon)
+                  AND (@marka IS NULL OR ISNULL(st.sto_marka_kodu, '') = @marka)
+                  {tedFiltre}
                 """;
 
             using var conn = db.Mikro();
@@ -117,6 +148,8 @@ public static class Karlilik
                 bas = bas.ToDateTime(TimeOnly.MinValue),
                 bitSonrasi = bit.AddDays(1).ToDateTime(TimeOnly.MinValue),
                 depo,
+                // Panelde bir satıra tıklanınca içine girilir: o grubun / reyonun / markanın ürünleri.
+                anagrup, reyon, marka, cari,
             }, commandTimeout: 300).ToList();
 
             var satirlar = ham.GroupBy(h => h.Anahtar).Select(g =>

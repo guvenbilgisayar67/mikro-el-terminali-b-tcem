@@ -55,6 +55,16 @@ public static class FiyatDegisikligi
                 """, new { bas = (bas ?? DateTime.Today.AddDays(-30)).Date, bit = (bit ?? DateTime.Today).Date }));
         });
 
+        g.MapGet("/degisenler", (DateTime? bas, DateTime? bit, string? ara, Db db, IConfiguration config) =>
+        {
+            var b = (bas ?? DateTime.Today.AddDays(-7)).Date;
+            var e = (bit ?? DateTime.Today).Date;
+            if (e < b) throw new IslemHatasi("Bitiş tarihi başlangıçtan önce olamaz.");
+            if ((e - b).TotalDays > 400) throw new IslemHatasi("En fazla 400 günlük aralık sorgulanabilir.");
+            using var conn = db.Mikro();
+            return Results.Ok(Degisenler(conn, config, b, e, ara));
+        });
+
         g.MapGet("/detay", (int sira, Db db) =>
         {
             using var conn = db.Mikro();
@@ -67,6 +77,62 @@ public static class FiyatDegisikligi
                 ORDER BY f.fid_evrak_satir_no
                 """, new { sira }));
         });
+    }
+
+    /// <summary>Fiyatı değişenler raporu satırı. Son alış: değişim günündeki son alış (iskontolu), KDV dahil gösterilir.</summary>
+    public sealed record Degisen(int Sira, DateTime Tarih, DateTime Zaman, string StokKodu, string Barkod, string UrunAdi,
+                                 decimal EskiFiyat, decimal YeniFiyat, decimal KdvOrani, decimal? SonAlisKdvDahil,
+                                 decimal? KarOrani, decimal? DegisimYuzde);
+
+    private sealed record DegisenHam(int Sira, DateTime Tarih, DateTime Zaman, string StokKodu, string Barkod, string UrunAdi,
+                                     decimal EskiFiyat, decimal YeniFiyat, int VergiPntr, decimal? SonAlis);
+
+    private sealed record Alis(string Kod, DateTime Tarih, DateTime Zaman, decimal Fiyat);
+
+    public static List<Degisen> Degisenler(System.Data.IDbConnection conn, IConfiguration config, DateTime bas, DateTime bit, string? ara)
+    {
+        const string Aralik = """
+            FROM STOK_FIYAT_DEGISIKLIKLERI f WITH (NOLOCK)
+            LEFT JOIN STOKLAR s WITH (NOLOCK) ON s.sto_kod = f.fid_stok_kod
+            WHERE f.fid_fiyat_no = @liste AND f.fid_evrak_tarih >= @bas AND f.fid_evrak_tarih < @bitSonrasi AND ISNULL(f.fid_iptal, 0) = 0
+              AND (@ara IS NULL OR s.sto_isim LIKE '%' + @ara + '%' OR f.fid_stok_kod = @ara
+                   OR EXISTS (SELECT 1 FROM BARKOD_TANIMLARI b WITH (NOLOCK) WHERE b.bar_stokkodu = f.fid_stok_kod AND b.bar_kodu = @ara))
+            """;
+        var p = new { liste = Mikro.SatisFiyatListesi, bas = bas.Date, bitSonrasi = bit.Date.AddDays(1), ara = string.IsNullOrWhiteSpace(ara) ? null : ara.Trim() };
+        var ham = conn.Query<DegisenHam>($"""
+            SELECT TOP 5000 f.fid_evrak_sira_no AS Sira, f.fid_evrak_tarih AS Tarih, f.fid_create_date AS Zaman, f.fid_stok_kod AS StokKodu,
+                   ISNULL((SELECT TOP 1 b.bar_kodu FROM BARKOD_TANIMLARI b WITH (NOLOCK) WHERE b.bar_stokkodu = f.fid_stok_kod), f.fid_stok_kod) AS Barkod,
+                   ISNULL(s.sto_isim, '') AS UrunAdi,
+                   CAST(f.fid_eskifiy_tutar AS decimal(18,2)) AS EskiFiyat, CAST(f.fid_yenifiy_tutar AS decimal(18,2)) AS YeniFiyat,
+                   CAST(ISNULL(s.sto_toptan_vergi, 0) AS int) AS VergiPntr, CAST(NULL AS decimal(18,6)) AS SonAlis
+            {Aralik}
+            ORDER BY f.fid_create_date DESC, f.fid_evrak_satir_no
+            OPTION (RECOMPILE)
+            """, p, commandTimeout: 180).ToList();
+        // Son alışlar tek sorguda: ürün başına TOP 1 (OUTER APPLY) satır başına ~20 ms sürüyordu; alış hareketleri evrak tipi
+        // indeksinden toplu okunup değişim gününe göre burada seçilir.
+        var alislar = conn.Query<Alis>($"""
+            SELECT h.sth_stok_kod AS Kod, h.sth_tarih AS Tarih, h.sth_create_date AS Zaman,
+                   CAST((h.sth_tutar - h.sth_iskonto1 - h.sth_iskonto2 - h.sth_iskonto3 - h.sth_iskonto4 - h.sth_iskonto5 - h.sth_iskonto6)
+                        / h.sth_miktar AS decimal(18,6)) AS Fiyat
+            FROM STOK_HAREKETLERI h WITH (NOLOCK)
+            WHERE h.sth_tip = 0 AND h.sth_evraktip IN (3, 13) AND h.sth_normal_iade = 0 AND h.sth_miktar > 0 AND h.sth_tarih < @bitSonrasi
+              AND h.sth_stok_kod IN (SELECT f.fid_stok_kod {Aralik})
+            OPTION (RECOMPILE)
+            """, p, commandTimeout: 180)
+            .GroupBy(a => a.Kod).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Tarih).ThenByDescending(a => a.Zaman).ToList());
+        var oranlar = new Dictionary<int, decimal>();
+        return ham.Select(h =>
+        {
+            if (!oranlar.TryGetValue(h.VergiPntr, out var kdv)) oranlar[h.VergiPntr] = kdv = Faturalar.KdvOrani(config, h.VergiPntr);
+            var son = alislar.TryGetValue(h.StokKodu, out var l) ? l.FirstOrDefault(a => a.Tarih <= h.Tarih)?.Fiyat : null;
+            var alis = son is > 0 ? son : null;
+            // Kâr oranı Fiyat değişikliği ekranıyla aynı: yeni fiyatın KDV hariç hâli ile son alışın farkı, son alışa göre.
+            decimal? kar = alis is { } a ? Math.Round((h.YeniFiyat / (1 + kdv / 100) - a) / a * 100, 1) : null;
+            decimal? degisim = h.EskiFiyat > 0 ? Math.Round((h.YeniFiyat - h.EskiFiyat) / h.EskiFiyat * 100, 1) : null;
+            return new Degisen(h.Sira, h.Tarih, h.Zaman, h.StokKodu, h.Barkod.Trim(), h.UrunAdi.Trim(), h.EskiFiyat, h.YeniFiyat, kdv,
+                               alis is { } x ? Math.Round(x * (1 + kdv / 100), 2) : null, kar, degisim);
+        }).ToList();
     }
 
     private static Urun UrunBilgisi(System.Data.IDbConnection conn, System.Data.IDbTransaction? tx, IConfiguration config, string k)
