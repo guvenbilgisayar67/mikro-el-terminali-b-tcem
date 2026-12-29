@@ -632,3 +632,10 @@ Kod düzeni: `src/Butcem.Api/Features` her ekranın uç noktaları, `Infrastruct
 
 Cari ödeme listesinde yeni ödeme eklerken "Tekrar" seçilebilir: tek sefer, her hafta (aynı gün), iki haftada bir ya da her ayın aynı günü (o gün olmayan aylarda ayın son günü), seçilen son ödeme tarihine kadar (en fazla 2 yıl). Her tarih takvimde ayrı, "↻" işaretli ödeme olarak görünür; tek tek değiştirilip ödenir. "Bu ve sonrakileri sil" tekrarın o günden sonraki ödenmemiş ödemelerini topluca siler.
 **Kurulumda `sql/01_butcem_app.sql` bir kez daha çalıştırılmalı** (CariOdemeleri tablosuna SeriId ve Tekrar sütunları eklenir; mevcut kayıtlar etkilenmez).
+
+### 2c-17. Terminal evrak ekranı (terminal 0.13.7)
+
+- Evrak dibinde çerçeveli toplam kutusu: toplam satır, ürün sayısı, birim birim toplam girilen miktar ve tutar (satış faturası / irsaliyesi, plansız alış, iade; planlı mal kabulde satır sayısı, girilen ve sipariş miktarı).
+- Okutulan her satır ayrı çerçeveli kart olarak görünür.
+- "Aynı ürünü tek satırda birleştir" kutusu (cihazda hatırlanır). Kapalıyken her okutma ayrı satır olur. Satıra dokununca "Satırı ayır" (bir miktarı yeni satıra alır) ve aynı ürünün birden fazla satırı varsa "Birleştir". Alış irsaliyesi taleplerinde merkez aynı ürünü yine tek satırda toplar; satışta satırlar ayrı yazılır.
+- "📷 Fotoğraf ekle" planlı ve plansız mal kabulde ekranın üstüne alındı. Fotoğraflar evrakla merkeze gider: Alış irsaliyesi onayı › talep › "📷 Fotoğraf" ve Evrak fotoğrafları sayfası.

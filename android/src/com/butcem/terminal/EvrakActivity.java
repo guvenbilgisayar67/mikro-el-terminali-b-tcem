@@ -18,6 +18,8 @@ import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -62,7 +64,9 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     private Button kaydetDugmesi;
     private String cariKod, cariAdi;
     private final List<Integer> depoNolari = new ArrayList<Integer>();
-    private final Map<String, Kalem> kalemler = new LinkedHashMap<String, Kalem>();
+    /** Satırlar. "Aynı ürünü birleştir" açıkken aynı ürün tek satırda toplanır; kapalıyken her okutma yeni satırdır. */
+    private final List<Kalem> kalemler = new ArrayList<Kalem>();
+    private boolean birlestir = true;
     private boolean kaydediliyor;
 
     private static final class Kalem {
@@ -153,6 +157,10 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         l.addView(baslik, Ui.genis(this, 6));
 
         // --- Satır girişi ---
+        // Fotoğraf üstte: irsaliye / fatura kâğıdı ürün okutmadan önce çekilebilsin, merkezde evrakla birlikte görünür.
+        foto = new FotoAlani(this);
+        l.addView(foto.gorunum(), Ui.genis(this, 8));
+
         LinearLayout satir = Ui.yatay(this);
         barkod = new EditText(this);
         barkod.setHint("Barkod okutun / stok kodu");
@@ -177,6 +185,20 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         satir.addView(ekle, Ui.agirlik(this, 0, 8));
         l.addView(satir, Ui.genis(this, 10));
 
+        final SharedPreferences ayarlar = getSharedPreferences("butcem", MODE_PRIVATE);
+        birlestir = ayarlar.getBoolean("evrakBirlestir", true);
+        CheckBox birKutu = new CheckBox(this);
+        birKutu.setText("Aynı ürünü tek satırda birleştir");
+        birKutu.setChecked(birlestir);
+        birKutu.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override public void onCheckedChanged(CompoundButton b, boolean x) {
+                birlestir = x;
+                ayarlar.edit().putBoolean("evrakBirlestir", x).apply();
+                bilgi(x ? "Aynı ürün okutulunca mevcut satıra eklenir." : "Her okutma ayrı satır olur (satıra dokunup birleştirebilirsiniz).");
+            }
+        });
+        l.addView(birKutu, Ui.genis(this, 4));
+
         mesaj = Ui.yazi(this, "", 14, false);
         l.addView(mesaj, Ui.genis(this, 4));
 
@@ -184,15 +206,23 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
                 + (alis ? "KDV hariç" : "KDV dahil"), 13, false), Ui.genis(this, 10));
         liste = Ui.dikey(this);
         l.addView(liste, Ui.genis(this, 4));
-        ozet = Ui.yazi(this, "", 15, true);
-        l.addView(ozet, Ui.genis(this, 8));
+        // Dip toplam: satır sayısı, toplam miktar (birim birim) ve tutar, belirgin kutuda.
+        LinearLayout dip = Ui.dikey(this);
+        android.graphics.drawable.GradientDrawable dz = Ui.kart(this);
+        dz.setColor(0xFFEAF5EF);
+        dz.setStroke(Ui.dp(this, 2), Ui.VURGU);
+        dip.setBackground(dz);
+        int dp10 = Ui.dp(this, 10);
+        dip.setPadding(dp10, dp10, dp10, dp10);
+        ozet = Ui.yazi(this, "", 16, true);
+        ozet.setTextColor(0xFF1F2933);
+        dip.addView(ozet);
+        l.addView(dip, Ui.genis(this, 8));
 
         kaydetDugmesi = Ui.dugme(this, onayli() ? "Merkeze onaya gönder" : ad(tur) + " kaydet", true);
         kaydetDugmesi.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { onayla(); }
         });
-        foto = new FotoAlani(this);
-        l.addView(foto.gorunum(), Ui.genis(this, 10));
         l.addView(kaydetDugmesi, Ui.genis(this, 10));
 
         ScrollView sv = new ScrollView(this);
@@ -314,9 +344,16 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
 
     /** Ürünü listeye alır ve miktarını sorar; vazgeçilirse yeni eklenen satır çıkarılır. */
     private Kalem ekle(String kod, String ad, String birim) {
-        Kalem x = kalemler.get(kod);
+        Kalem x = null;
+        if (birlestir) for (Kalem k : kalemler) if (k.kod.equals(kod)) { x = k; break; }
+        Kalem ayni = null;
+        for (Kalem k : kalemler) if (k.kod.equals(kod)) ayni = k;
         final boolean yeni = x == null;
-        if (yeni) { x = new Kalem(kod, ad, birim); kalemler.put(kod, x); }
+        if (yeni) {
+            x = new Kalem(kod, ad, birim);
+            if (ayni != null) x.fiyat = ayni.fiyat;   // ayrı satırda da aynı fiyatla başlar
+            kalemler.add(x);
+        }
         final Kalem k = x;
         MiktarPenceresi.sor(this, k.ad, k.birim, k.miktar, null, new MiktarPenceresi.Sonuc() {
             @Override public void ekle(double m) {
@@ -325,7 +362,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
                 listeyiGoster();
             }
             @Override public void vazgec() {
-                if (yeni && k.miktar == 0) kalemler.remove(k.kod);
+                if (yeni && k.miktar == 0) kalemler.remove(k);
                 listeyiGoster();
             }
             @Override public void barkod(String b) { okut(b); }
@@ -354,12 +391,17 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         double toplam = 0;
         boolean eksik = false;
         int no = 0;
-        for (final Kalem k : kalemler.values()) {
+        Map<String, Double> birimler = new LinkedHashMap<String, Double>();
+        Map<String, Integer> adet = new LinkedHashMap<String, Integer>();
+        for (Kalem k : kalemler) { Integer n = adet.get(k.kod); adet.put(k.kod, n == null ? 1 : n + 1); }
+        for (final Kalem k : kalemler) {
             no++;
             LinearLayout s = Ui.dikey(this);
-            int p = Ui.dp(this, 8);
-            s.setPadding(0, p, 0, p);
-            s.addView(Ui.yazi(this, no + ". " + k.ad, 15, true));
+            s.setBackground(Ui.kart(this));
+            int p = Ui.dp(this, 10);
+            s.setPadding(p, p, p, p);
+            boolean ayrik = adet.get(k.kod) > 1;
+            s.addView(Ui.yazi(this, no + ". " + k.ad + (ayrik ? "  (ayrı satır)" : ""), 15, true));
             String fiyat = k.fiyat < 0 ? "fiyat yok, dokunup yazın" : Ui.para(k.fiyat) + " ₺  =  " + Ui.para(k.miktar * k.fiyat) + " ₺";
             TextView alt = Ui.yazi(this, k.kod + "  ·  " + Ui.miktar(k.miktar) + " " + k.birim + "  ×  " + fiyat, 13, false);
             alt.setTextColor(k.fiyat < 0 ? Ui.HATA : Ui.SOLUK);
@@ -367,17 +409,27 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
             s.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { satirDuzenle(k); }
             });
-            liste.addView(s);
+            liste.addView(s, Ui.genis(this, 6));
             if (k.fiyat < 0) eksik = true; else toplam += k.miktar * k.fiyat;
+            String b = k.birim == null || k.birim.trim().length() == 0 ? "adet" : k.birim.trim();
+            Double eski = birimler.get(b);
+            birimler.put(b, (eski == null ? 0 : eski) + k.miktar);
         }
         if (kalemler.isEmpty()) liste.addView(Ui.yazi(this, "Henüz ürün okutulmadı.", 14, false));
-        ozet.setText(kalemler.size() + " satır · toplam " + Ui.para(toplam) + " ₺ (" + (alis ? "KDV hariç" : "KDV dahil") + ")"
-                + (eksik ? " · fiyatı eksik satır var" : ""));
+        StringBuilder m = new StringBuilder();
+        for (Map.Entry<String, Double> e : birimler.entrySet()) {
+            if (m.length() > 0) m.append(" + ");
+            m.append(Ui.miktar(e.getValue())).append(" ").append(e.getKey());
+        }
+        ozet.setText("Toplam satır: " + kalemler.size() + "  ·  ürün: " + adet.size()
+                + "\nToplam miktar: " + (m.length() == 0 ? "0" : m.toString())
+                + "\nTutar: " + Ui.para(toplam) + " ₺ (" + (alis ? "KDV hariç" : "KDV dahil") + ")"
+                + (eksik ? "\nFiyatı eksik satır var" : ""));
         dugmeyiAyarla();
     }
 
     private boolean fiyatEksik() {
-        for (Kalem k : kalemler.values()) if (k.fiyat < 0) return true;
+        for (Kalem k : kalemler) if (k.fiyat < 0) return true;
         return false;
     }
 
@@ -396,7 +448,24 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
         f.addView(Ui.yazi(this, "Birim fiyat (" + (alis ? "KDV hariç" : "KDV dahil") + ")", 13, false), Ui.genis(this, 8));
         final EditText fy = sayiAlani(k.fiyat < 0 ? -1 : k.fiyat);
         f.addView(fy);
-        new AlertDialog.Builder(this).setTitle(k.ad).setView(f)
+        int ayni = 0;
+        for (Kalem x : kalemler) if (x.kod.equals(k.kod)) ayni++;
+        final AlertDialog[] pencere = new AlertDialog[1];
+        LinearLayout dugmeler = Ui.yatay(this);
+        Button ayir = Ui.dugme(this, "Satırı ayır", false);
+        ayir.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { pencere[0].dismiss(); satirAyir(k); }
+        });
+        dugmeler.addView(ayir, Ui.agirlik(this, 1, 0));
+        if (ayni > 1) {
+            Button bir = Ui.dugme(this, "Birleştir (" + ayni + " satır)", false);
+            bir.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { pencere[0].dismiss(); satirBirlestir(k); }
+            });
+            dugmeler.addView(bir, Ui.agirlik(this, 1, 8));
+        }
+        f.addView(dugmeler, Ui.genis(this, 12));
+        pencere[0] = new AlertDialog.Builder(this).setTitle(k.ad).setView(f)
                 .setPositiveButton("Tamam", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         try {
@@ -407,15 +476,58 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
                                 if (yeniFiyat < 0) throw new NumberFormatException();
                                 k.fiyat = yeniFiyat;
                             }
-                            if (yeniMiktar <= 0) kalemler.remove(k.kod); else k.miktar = yeniMiktar;
+                            if (yeniMiktar <= 0) kalemler.remove(k); else k.miktar = yeniMiktar;
                             listeyiGoster();
                         } catch (NumberFormatException ex) { hataGoster("Geçerli bir sayı girin."); }
                     }
                 })
                 .setNeutralButton("Satırı sil", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) { kalemler.remove(k.kod); listeyiGoster(); }
+                    @Override public void onClick(DialogInterface d, int w) { kalemler.remove(k); listeyiGoster(); }
                 })
                 .setNegativeButton("Vazgeç", null).show();
+    }
+
+    /** Satırdan bir miktarı ayrı satıra alır (ör. farklı fiyat ya da ayrı kalem olarak görünmesi için). */
+    private void satirAyir(final Kalem k) {
+        LinearLayout f = Ui.dikey(this);
+        int p = Ui.dp(this, 20);
+        f.setPadding(p, p / 2, p, 0);
+        f.addView(Ui.yazi(this, "Mevcut: " + Ui.miktar(k.miktar) + " " + k.birim + ". Yeni satıra alınacak miktar:", 13, false));
+        final EditText m = sayiAlani(k.miktar > 1 ? Math.floor(k.miktar / 2) : -1);
+        f.addView(m);
+        new AlertDialog.Builder(this).setTitle("Satırı ayır · " + k.ad).setView(f)
+                .setPositiveButton("Ayır", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int w) {
+                        try {
+                            double a = Double.parseDouble(m.getText().toString().replace(",", "."));
+                            if (a <= 0 || a >= k.miktar) { hataGoster("Ayrılacak miktar 0'dan büyük, " + Ui.miktar(k.miktar) + "'den küçük olmalı."); return; }
+                            Kalem y = new Kalem(k.kod, k.ad, k.birim);
+                            y.miktar = a;
+                            y.fiyat = k.fiyat;
+                            k.miktar -= a;
+                            kalemler.add(kalemler.indexOf(k) + 1, y);
+                            bilgi(k.ad + ": " + Ui.miktar(k.miktar) + " + " + Ui.miktar(a) + " olarak iki satıra ayrıldı.");
+                            listeyiGoster();
+                        } catch (NumberFormatException ex) { hataGoster("Geçerli bir sayı girin."); }
+                    }
+                })
+                .setNegativeButton("Vazgeç", null).show();
+    }
+
+    /** Aynı ürünün bütün satırlarını bu satırda toplar (fiyat bu satırınki kalır). */
+    private void satirBirlestir(Kalem k) {
+        double top = 0;
+        int n = 0;
+        for (java.util.Iterator<Kalem> it = kalemler.iterator(); it.hasNext(); ) {
+            Kalem x = it.next();
+            if (!x.kod.equals(k.kod)) continue;
+            top += x.miktar;
+            n++;
+            if (x != k) it.remove();
+        }
+        k.miktar = top;
+        bilgi(k.ad + ": " + n + " satır birleştirildi, toplam " + Ui.miktar(top) + " " + k.birim + ".");
+        listeyiGoster();
     }
 
     private EditText sayiAlani(double deger) {
@@ -442,7 +554,7 @@ public class EvrakActivity extends Activity implements Kuyruk.Dinleyici {
     private void kaydet() {
         try {
             JSONArray satirlar = new JSONArray();
-            for (Kalem k : kalemler.values())
+            for (Kalem k : kalemler)
                 satirlar.put(new JSONObject().put("urun", k.kod).put("miktar", k.miktar).put("birimFiyat", k.fiyat).put("kdvDahil", !alis));
             // Tarih cihazdan: çevrimdışı kaydedilen evrak sonra gönderilse de kaydedildiği güne yazılır.
             String tarih = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());

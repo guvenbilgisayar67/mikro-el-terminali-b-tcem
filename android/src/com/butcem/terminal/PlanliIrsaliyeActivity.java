@@ -56,7 +56,7 @@ public class PlanliIrsaliyeActivity extends Activity implements Kuyruk.Dinleyici
     private Yerel yerel;
     private ToneGenerator ses;
     private LinearLayout kok;
-    private TextView durum, mesaj, ozet;
+    private TextView durum, mesaj, ozet, dipYazi;
     private EditText belgeNo, barkod;
     private Spinner depoSecim;
     private final List<Integer> depoNolari = new ArrayList<Integer>();
@@ -305,6 +305,9 @@ public class PlanliIrsaliyeActivity extends Activity implements Kuyruk.Dinleyici
         ozet = Ui.yazi(this, "", 13, false);
         ozet.setTextColor(Ui.SOLUK);
         kok.addView(ozet);
+        // Fotoğraf üstte: irsaliye kâğıdı ürünlerden önce çekilebilsin; merkezde onay ekranında "📷 Fotoğraf" ile görünür.
+        if (foto.gorunum().getParent() != null) ((ViewGroup) foto.gorunum().getParent()).removeView(foto.gorunum());
+        kok.addView(foto.gorunum(), Ui.genis(this, 8));
 
         LinearLayout giris = Ui.yatay(this);
         barkod = new EditText(this);
@@ -332,7 +335,18 @@ public class PlanliIrsaliyeActivity extends Activity implements Kuyruk.Dinleyici
         kok.addView(baslik, Ui.genis(this, 8));
         satirlar = Ui.dikey(this);
         kok.addView(satirlar);
-        kok.addView(foto.gorunum(), Ui.genis(this, 10));
+        // Dip toplam kutusu: satır sayısı ve gelen / sipariş miktarı.
+        LinearLayout dip = Ui.dikey(this);
+        android.graphics.drawable.GradientDrawable dz = Ui.kart(this);
+        dz.setColor(0xFFEAF5EF);
+        dz.setStroke(Ui.dp(this, 2), Ui.VURGU);
+        dip.setBackground(dz);
+        int dp10 = Ui.dp(this, 10);
+        dip.setPadding(dp10, dp10, dp10, dp10);
+        dipYazi = Ui.yazi(this, "", 16, true);
+        dipYazi.setTextColor(KOYU);
+        dip.addView(dipYazi);
+        kok.addView(dip, Ui.genis(this, 8));
         gonderDugmesi = Ui.dugme(this, "Merkeze onaya gönder", true);
         gonderDugmesi.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { gonderSor(); } });
         kok.addView(gonderDugmesi, Ui.genis(this, 12));
@@ -343,7 +357,15 @@ public class PlanliIrsaliyeActivity extends Activity implements Kuyruk.Dinleyici
     private LinearLayout satir(String ad, String a, String b, String c, int zemin, int renk, boolean kalin) {
         LinearLayout s = Ui.yatay(this);
         s.setGravity(Gravity.CENTER_VERTICAL);
-        s.setBackgroundColor(zemin);
+        if (kalin) s.setBackgroundColor(zemin);
+        else {
+            // Okutulan satır çerçeveli kart: satırlar birbirinden belirgin ayrılır.
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setColor(zemin);
+            g.setCornerRadius(Ui.dp(this, 8));
+            g.setStroke(Ui.dp(this, 1), zemin == Color.WHITE ? Color.rgb(203, 213, 225) : renk);
+            s.setBackground(g);
+        }
         int p = Ui.dp(this, 8);
         s.setPadding(p, p, p, p);
         TextView t = Ui.yazi(this, ad, kalin ? 11 : 14, kalin);
@@ -379,9 +401,18 @@ public class PlanliIrsaliyeActivity extends Activity implements Kuyruk.Dinleyici
                 else { zemin = FAZLA; renk = Ui.HATA; f = "+" + Ui.miktar(fark); }
                 LinearLayout s = satir(k.ad, k.siparisteYok ? "0" : Ui.miktar(k.siparis), k.gelen > 0 ? Ui.miktar(k.gelen) : "–", f, zemin, renk, false);
                 s.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { duzelt(k); } });
-                satirlar.addView(s, Ui.genis(this, 1));
+                satirlar.addView(s, Ui.genis(this, 4));
             }
         }
+        int satirSay = 0;
+        double gelenTop = 0, sipTop = 0;
+        for (Kalem k : kalemler.values()) {
+            if (k.gelen > 0) { satirSay++; gelenTop += k.gelen; }
+            if (!k.siparisteYok) sipTop += k.siparis;
+        }
+        dipYazi.setText("Toplam satır: " + satirSay + " (sipariş " + siparisli + " kalem)"
+                + "\nToplam girilen miktar: " + Ui.miktar(gelenTop) + "  ·  sipariş: " + Ui.miktar(sipTop)
+                + "\nTutar ~" + Ui.para(toplam) + " ₺");
         ilerleme.setMax(Math.max(1, siparisli));
         ilerleme.setProgress(okunan);
         ozet.setText(okunan + " / " + siparisli + " kalem okutuldu · " + (siparisli - okunan) + " kalem bekliyor · tutar ~" + Ui.para(toplam) + " ₺");
